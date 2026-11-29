@@ -147,7 +147,12 @@
 ;; The dynamic defun returns (2 2) too (the closure reads the live
 ;; binding), so calling it here is safe; the lexbound wrapper is the
 ;; path that regressed.
-(Assert (equal (probe-setq-visible) '(2 2)))
+;; Shape check only (dynamic mode reads the live binding) -- it cannot
+;; catch a cconv regression; the regression probe is the lexbound
+;; byte-compile wrapper below.
+(Assert (equal (probe-setq-visible) '(2 2))
+        'dynamic-shape
+        "shape check only; the regression probe is the lexbound wrapper below")
 (let ((mutable-cell
        (let ((byte-compile-lexical-binding t))
          (funcall

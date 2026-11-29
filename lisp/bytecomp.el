@@ -3427,11 +3427,17 @@ keyword %s, forcing function quoting" (car form) function)))
 ;;     in `byte-compile-lexical-specials'.
 ;;   - A frame that does not bind v but contains a closure capturing v
 ;;     (a relay hop from an enclosing function) re-exposes v by relaying
-;;     the outer value: Blexref (P2-3) pushes the outer cell's VALUE,
-;;     which is re-boxed into the relay frame's own env slot, so every
-;;     nested level's Blexref still finds a cons cell.  Nested closures
-;;     share the outermost frame's cell through the chain of re-boxed
-;;     relays.
+;;     the outer value on reads: Blexref (P2-3) pushes the outer cell's
+;;     VALUE, which is re-boxed into the relay frame's own env slot, so
+;;     every nested level's Blexref still finds a cons cell and reads the
+;;     value through the chain.  On writes, however, a write through a
+;;     closure that was created AFTER the relay closure was captured
+;;     lands in the relay frame's per-creation box -- the relay closure
+;;     was delivered its cell at creation time, so subsequent writes to
+;;     the outer cell are not visible through the relay.  Full shared-
+;;     cell aliasing (write-through relays) requires a raw env-slot-read
+;;     opcode (Blexref pushes the cell's value, not the cell itself),
+;;     which is tracked as a follow-up and is out of scope for #177.
 
 (defvar byte-compile-lexical-binding nil
   "Non-nil when the compiled buffer declares `lexical-binding: t'.")
@@ -3545,6 +3551,10 @@ Otherwise the plain dynamic path."
              ((not captured-p)
               (case base-op
                 (byte-varref (byte-compile-lexbind-varref-frame var))
+                ;; Precondition: the cell is already on the stack below
+                ;; the value.  `byte-compile-setq' emits that preamble
+                ;; before the value form; any other `byte-varset' caller
+                ;; must do the same or Bsetcar pops the value as the cell.
                 (byte-varset (byte-compile-lexbind-varset-frame var))
                 (byte-varbind (byte-compile-lexbind-varbind-frame var))))
              ;; VAR is a capture from an enclosing frame: read/write via
@@ -3807,9 +3817,14 @@ Bsetcar with the cell pushed as a preamble."
 ;; through a VECTOR environment (7th make-byte-code arg, P2-2); the
 ;; closure reads/writes it with Blexref/Blexset (P2-3), which
 ;; transfer the cell's VALUE.  Relay hops (inner lambda capturing a
-;; variable bound two-or-more frames out) relay that value: the
-;; intermediate frame re-boxes it into its own env slot, so every
-;; nested level's Blexref finds a cons cell.
+;; variable bound two-or-more frames out) relay that value on reads:
+;; the intermediate frame re-boxes it into its own env slot, so every
+;; nested level's Blexref finds a cons cell.  Writes through a
+;; relay-hopping closure go to the relay frame's per-creation box,
+;; NOT the outermost cell -- the cell is delivered at closure creation
+;; time; a write after relay-closure creation is not visible through
+;; the relay.  Raw env-slot-read support (Blexref = the cell, not the
+;; value) is tracked as a follow-up, out of #177's scope.
 
 ;; Push a frame for the symbols bound by a let/let*/arglist; own
 ;; bindings start with env-index=nil, captured-p=nil.
