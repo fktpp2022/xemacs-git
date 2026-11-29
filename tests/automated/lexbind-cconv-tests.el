@@ -104,14 +104,83 @@
     (function (lambda () (+ p q r)))))
 
 
+;; ---- #177 helper defuns (probe shapes) -------------------------------
+
+;; Defect 1 - own-frame setq cell mutation: bind `v', create a closure
+;; reading it, `setq' it, return (closure-read var-self).  The P2
+;; "mutable cells" contract requires the closure to see the write, so
+;; both reads are 2: (2 2).  Pre-fix, the setq stored a FRESH cons in
+;; the frame slot, so the closure kept the old cell: (1 2).
+(defun probe-setq-visible ()
+  (let ((v 1))
+    (let ((f (function (lambda () v))))
+      (setq v 2)
+      (list (funcall f) v))))
+
+;; Defect 2 - relay-hop capture: three-level lambda chain (bind at the
+;; outermost frame, capture-only middle, read in the innermost).  The
+;; innermost closure must return the outermost bound value; pre-fix the
+;; relay hop's env entry was not a cons cell, so the innermost read
+;; signalled `void-variable x'.  Three funcalls: a two-stop form
+;; returns an un-called closure and can never fail.  Note this shape
+;; can only run lexbound: in dynamic XEmacs the outer lambda's `x'
+;; binding ends when the outer lambda RETURNS, so the innermost read
+;; finds no dynamic binding.
+(defun probe-relay-capture ()
+  (funcall (funcall (funcall
+                     (lambda (x) (lambda () (lambda () x))) 42))))
+
 ;; ---- assertions run last: every helper above is defined --------
-;; A top-level assert that precedes its defun is `void-function` in the
+;; A top-level assert that precedes its defun is `void-function' in the
 ;; interpreted pass, which is how this file fails on a clean build.
 
+;; ---- #177 assertions --------------------------------------------------
+;; This harness compiles the file DYNAMIC (no cookie on the buffer read;
+;; see the "cconv driven explicitly" note below), so the lexbound-
+;; compiled probe is driven by redefining it inside a lexbound-
+;; `byte-compile' wrapper - the #157/#166 pattern - then calling the
+;; wrapper's return value.  (The Assert macro's optional second arg is a
+;; failing-case label, not a body, so the value is computed first.)
 
+;; Probe 1 (defect 1, mutable cell): an own-frame setq of a captured
+;; variable must mutate the shared cell, so an earlier closure sees it.
+;; The dynamic defun returns (2 2) too (the closure reads the live
+;; binding), so calling it here is safe; the lexbound wrapper is the
+;; path that regressed.
+(Assert (equal (probe-setq-visible) '(2 2)))
+(let ((mutable-cell
+       (let ((byte-compile-lexical-binding t))
+         (funcall
+          (byte-compile
+           '(lambda ()
+              (defun probe-setq-visible ()
+                (let ((v 1))
+                  (let ((f (function (lambda () v))))
+                    (setq v 2)
+                    (list (funcall f) v))))
+              (probe-setq-visible)))))))
+  (Assert (equal mutable-cell '(2 2))
+          'mutable-cell
+          "own-frame setq must mutate the shared cell (pre-fix: (1 2))"))
 
-
-
+;; Probe 2 (defect 2, relay hop): the innermost closure reads the
+;; outermost frame's binding through two relay frames.  Red pre-fix
+;; (`void-variable x').  The dynamic defun cannot be called directly
+;; here - that signals `void-variable x' by design - so only the
+;; lexbound-compiled defun is exercised.
+(let ((relay-hop
+       (let ((byte-compile-lexical-binding t))
+         (funcall
+          (byte-compile
+           '(lambda ()
+              (defun probe-relay-capture ()
+                (funcall (funcall (funcall
+                                   (lambda (x) (lambda () (lambda () x)))
+                                   42))))
+              (probe-relay-capture)))))))
+  (Assert (equal relay-hop 42)
+          'relay-hop
+          "relay-hop lambda must capture the outer variable"))
 
 ;; ---- cconv driven explicitly -------------------------------------------
 ;; The harness compiles this file as a lambda read from a buffer

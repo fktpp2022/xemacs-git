@@ -3427,9 +3427,11 @@ keyword %s, forcing function quoting" (car form) function)))
 ;;     in `byte-compile-lexical-specials'.
 ;;   - A frame that does not bind v but contains a closure capturing v
 ;;     (a relay hop from an enclosing function) re-exposes v by relaying
-;;     the outer cell: the inner frame's env entry for v is the SAME
-;;     cell the outer frame's env carries, so nested captures stay
-;;     shared.
+;;     the outer value: Blexref (P2-3) pushes the outer cell's VALUE,
+;;     which is re-boxed into the relay frame's own env slot, so every
+;;     nested level's Blexref still finds a cons cell.  Nested closures
+;;     share the outermost frame's cell through the chain of re-boxed
+;;     relays.
 
 (defvar byte-compile-lexical-binding nil
   "Non-nil when the compiled buffer declares `lexical-binding: t'.")
@@ -3560,45 +3562,55 @@ Otherwise the plain dynamic path."
                  ;; nothing to bind here
                  nil)))))
           ;; No active frame binds VAR (free/global/special): plain path.
-          (let ((tmp (assq var byte-compile-variables)))
-            (or tmp
-                (setq tmp (list var)
-                      byte-compile-variables (cons tmp byte-compile-variables)))
-            (byte-compile-out base-op tmp))))))
+          (byte-compile-out base-op (byte-compile-lexbind-frame-var var))))))
 
 ;; ---- frame-cell emission helpers (cconv) ---------------------------
 
+;; Get-or-create the byte-compile-variables entry for VAR and return its
+;; spec.  Shared by all six frame-cell emission helpers so the slot
+;; lookup goes through one code path (ticket #177).
+(defun byte-compile-lexbind-frame-var (var)
+  "Return (and create if necessary) the variable spec for VAR in
+byte-compile-variables, so byte-varref/varset/varbind can address its
+dynamic slot."
+  (let ((tmp (assq var byte-compile-variables)))
+    (or tmp
+	(setq tmp (list var)
+	      byte-compile-variables (cons tmp byte-compile-variables)))
+    tmp))
+
 (defun byte-compile-lexbind-varref-frame (var)
   "Emit a read of VAR's frame cell: push cell, push its car."
-  (let ((tmp (assq var byte-compile-variables)))
-    (or tmp
-        (setq tmp (list var)
-              byte-compile-variables (cons tmp byte-compile-variables)))
-    (byte-compile-out 'byte-varref tmp)
-    (byte-compile-out 'byte-car 0)))
+  (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var))
+  (byte-compile-out 'byte-car 0))
+
+;; Push VAR's frame cell (the cons itself) onto the stack.  Used as the
+;; setq preamble: the cell must sit below the value for Bsetcar.
+(defun byte-compile-lexbind-varref-cell (var)
+  "Emit bytecode to push VAR's frame cell (the cons) onto the stack."
+  (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var)))
 
 (defun byte-compile-lexbind-varset-frame (var)
-  "Emit a write to VAR's frame cell: wrap VALUE in a cell, varset."
-  ;; stack: ... VALUE → ... (VALUE . nil) → ...
-  (byte-compile-push-constant nil)      ;; push nil marker
-  (byte-compile-out 'byte-cons 0)        ;; build (VALUE . nil)
-  (let ((tmp (assq var byte-compile-variables)))
-    (or tmp
-        (setq tmp (list var)
-              byte-compile-variables (cons tmp byte-compile-variables)))
-    (byte-compile-out 'byte-varset tmp)))
+  "Emit a write to VAR's frame cell via Bsetcar.
+
+  Precondition: the CELL is already on the stack, below VALUE (pushed by
+  the setq preamble in `byte-compile-setq').  Bsetcar pops VALUE and
+  replaces (car CELL), leaving the value on the stack (matching plain
+  Bvarset result semantics).
+
+  This MUTATES the shared cell in place -- the same cons observed by
+  earlier closures -- rather than replacing it.
+
+  Stack: ... CELL VALUE → ... VALUE"
+  (byte-compile-out 'byte-setcar 0))
 
 (defun byte-compile-lexbind-varbind-frame (var)
   "Bind VAR's frame cell: wrap value in a cons cell, varbind."
   ;; stack: ... VALUE → ... (VALUE . nil)
   (byte-compile-push-constant nil)      ;; push nil marker
   (byte-compile-out 'byte-cons 0)        ;; build (VALUE . nil)
-  (let ((tmp (assq var byte-compile-variables)))
-    (or tmp
-        (setq tmp (list var)
-              byte-compile-variables (cons tmp byte-compile-variables)))
-    (byte-compile-out 'byte-varbind tmp)
-    ))
+  (byte-compile-out 'byte-varbind (byte-compile-lexbind-frame-var var))
+  )
 
 ;; Emit bytecode to box each arg in ARGLIST into a cons cell.  The VM
 ;; pre-binds args as raw values (SPECBIND_FAST_UNSAFE); this wraps each
@@ -3608,25 +3620,36 @@ Otherwise the plain dynamic path."
 ;; varbind are never unbound and trip Breturn's balance check.
 (defun byte-compile-lexbind-box-args (arglist)
   (dolist (v (byte-compile-lexbind-argvars arglist))
-    (let ((tmp (assq v byte-compile-variables)))
-      (or tmp
-          (setq tmp (list v)
-                byte-compile-variables (cons tmp byte-compile-variables)))
-      (byte-compile-out 'byte-varref tmp)    ;; push raw value
-      (byte-compile-push-constant nil)       ;; nil marker
-      (byte-compile-out 'byte-cons 0)        ;; wrap → (VALUE . nil)
-      (byte-compile-out 'byte-varset tmp))))  ;; store cell, no specpdl
+    (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var v))    ;; push raw value
+    (byte-compile-push-constant nil)       ;; nil marker
+    (byte-compile-out 'byte-cons 0)        ;; wrap → (VALUE . nil)
+    (byte-compile-out 'byte-varset (byte-compile-lexbind-frame-var v))))  ;; store cell, no specpdl
 
-;; Read VAR's frame cell from its dynamic slot and push the cell onto
-;; the stack.  Used when building the env list for a closure: each
-;; captured variable contributes its cell.
+;; Read VAR's frame cell and push it onto the stack.  Used when building
+;; the env vector for a closure: each captured variable contributes its
+;; cell.  Routes through byte-compile-lexbind-lookup so that a relay hop
+;; (var captured, not bound in this frame) relays the outer value:
+;; Blexref pushes the outer cell's VALUE (the VM's only env-slot read
+;; opcode, and VM changes are out of scope), which is re-boxed so the
+;; grandchild's env slot holds a cons -- Blexref requires each env slot
+;; to be a cons cell.
 (defun byte-compile-lexbind-cell-of (var)
   "Emit a reference that pushes VAR's frame cell."
-  (let ((tmp (assq var byte-compile-variables)))
-    (or tmp
-        (setq tmp (list var)
-              byte-compile-variables (cons tmp byte-compile-variables)))
-    (byte-compile-out 'byte-varref tmp)))
+  (let ((lookup (byte-compile-lexbind-lookup var)))
+    (cond
+     ;; VAR is bound by this frame: its cell is in the dynamic slot.
+     ((and lookup (not (cdr (cdr (car lookup)))))
+      (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var)))
+     ;; VAR is a capture from an enclosing frame (a relay hop): read the
+     ;; outer cell's value via Blexref at the capture env-index and
+     ;; re-box it, so this frame's env slot carries a cons cell.
+     ((and lookup (cdr (cdr (car lookup))))
+      (byte-compile-out 'byte-lexref (car (cdr (car lookup))))
+      (byte-compile-push-constant nil)
+      (byte-compile-out 'byte-cons 0))
+     ;; No active frame for VAR: fall back to the plain dynamic slot.
+     (t
+      (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var))))))
 
 (defun byte-compile-lexbind-argvars (arglist)
   "Names bound by ARGLIST (mandatory + optional + rest + key), in order."
@@ -3759,17 +3782,34 @@ name)."
        (not (byte-compile-lexbind-special-p var))
        (byte-compile-lexbind-lookup var)))
 
+;; Check if VAR resolves to an OWN-frame (boxed) binding: the lookup
+;; finds it in a frame that binds it itself (env-index nil,
+;; captured-p nil) rather than a capture-frame entry.  This is exactly
+;; the case where a setq routes through `byte-compile-lexbind-varset-frame'
+;; (the cell-preamble + Bsetcar path).
+(defun byte-compile-lexbind-own-frame-bind-p (var)
+  "Non-nil if VAR is bound (boxed) by an active lexical frame that binds
+it itself (not a relayed capture), so a setq must mutate the cell via
+Bsetcar with the cell pushed as a preamble."
+  (let ((lookup (and (byte-compile-lexbind-p)
+                     (not (byte-compile-lexbind-special-p var))
+                     (byte-compile-lexbind-lookup var))))
+    (and lookup
+         (not (cdr (cdr (car lookup)))))))
+
 ;; ---- frame management (cconv) --------------------------------------
 ;; Design: box ALL frame variables.  Every non-special, non-self-
 ;; evaluating let/let*/arglist binding in a lexbound function is boxed
 ;; into a shared cons cell parked in its dynamic slot.  Own-frame
-;; reads: byte-varref + byte-car; writes: byte-varref + byte-setcar.
+;; reads: byte-varref + byte-car; writes: setq preamble pushes the
+;; cell, then Bsetcar mutates the shared cell in place.
 ;; A variable captured by a nested lambda is exposed to that lambda
-;; through its env list (7th make-byte-code arg, P2-2); the closure
-;; reads/writes it with Blexref/Blexset (P2-3).  Relay hops (inner
-;; lambda capturing a variable bound two-or-more frames out) pass
-;; the same cell through each intermediate closure's env, so all
-;; closures share the cell.
+;; through a VECTOR environment (7th make-byte-code arg, P2-2); the
+;; closure reads/writes it with Blexref/Blexset (P2-3), which
+;; transfer the cell's VALUE.  Relay hops (inner lambda capturing a
+;; variable bound two-or-more frames out) relay that value: the
+;; intermediate frame re-boxes it into its own env slot, so every
+;; nested level's Blexref finds a cons cell.
 
 ;; Push a frame for the symbols bound by a let/let*/arglist; own
 ;; bindings start with env-index=nil, captured-p=nil.
@@ -3807,9 +3847,9 @@ name)."
         (push v result)))
     (nreverse result)))
 
-;; Emit bytecode into the CURRENT stream that builds the env list for
-;; CAPTURES and leaves it on the stack:
-;;   nil → cell0.nil → cell1.(cell0.nil) → ... → cellN.(cellN-1...(cell0.nil))
+;; Emit bytecode into the CURRENT stream that builds the env VECTOR
+;; for CAPTURES and leaves it on the stack:
+;;   make-vector N nil → [cell0 cell1 ... cellN-1]
 ;; CAPTURES is in env-index order: index 0 = first capture, index 1 = second.
 (defun byte-compile-lexbind-emit-env-building (captures)
   "Emit bytecode that pushes an ENV VEC onto the stack.
@@ -4619,11 +4659,26 @@ forcing function quoting" ,en (car form))))
 	(if (null args)
 	    ;; Odd number of args?  Let `set' get the error.
 	    (byte-compile-form `(set ',var) for-effect)
-	  (setq val (pop args))
-          (byte-compile-form val)
-          (unless (or args for-effect)
-            (byte-compile-out 'byte-dup 0))
-          (byte-compile-variable-ref 'byte-varset var)))))
+	  (if (byte-compile-lexbind-own-frame-bind-p var)
+	      ;; P2 cconv (#177): own-frame boxed binding.  Push the cell
+	      ;; as a preamble BEFORE the value form (no swap opcode in
+	      ;; the VM), then Bsetcar mutates the shared cell in place
+	      ;; and leaves the value on top.  Discard it for intermediate
+	      ;; assignments and for-effect uses so the next pair starts
+	      ;; with a clean stack.
+	      (progn
+		(byte-compile-lexbind-varref-cell var)
+		(setq val (pop args))
+		(byte-compile-form val)
+		(byte-compile-variable-ref 'byte-varset var)
+		(when (or args for-effect)
+		  (byte-compile-discard)))
+	    (progn
+	      (setq val (pop args))
+	      (byte-compile-form val)
+	      (unless (or args for-effect)
+		(byte-compile-out 'byte-dup 0))
+	      (byte-compile-variable-ref 'byte-varset var)))))))
   (setq for-effect nil))
 
 (defun byte-compile-set (form)
