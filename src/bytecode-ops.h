@@ -193,6 +193,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
      byte-optimize.el, which must stay in sync. */
   OPCODE (lexref, 			0270) /* P2-3 (#159) */
   OPCODE (lexset, 			0271) /* P2-3 (#159) */
+  OPCODE (envcell, 			0272) /* P2 follow-up: raw env-slot read */
 
   OPCODE (constant,			0300)
 

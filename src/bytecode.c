@@ -1081,6 +1081,21 @@ execute_optimized_program (const Opbyte *program,
 	    break;
 	  }
 
+	case Benvcell:					/* P2 follow-up (#178) */
+	  {
+	    n = READ_UINT_1;
+	    if (!VECTORP (env) || n >= XVECTOR_LENGTH (env))
+	      invalid_byte_code ("Benvcell outside the function environment",
+				 make_fixnum (n));
+	    {
+	      Lisp_Object cell = XVECTOR_DATA (env)[n];
+	      if (!CONSP (cell))
+		invalid_byte_code ("Benvcell slot is not a cons", cell);
+	      PUSH (cell);
+	    }
+	    break;
+	  }
+
 	case Bvarbind:
 	case Bvarbind+1:
 	case Bvarbind+2:
@@ -2033,9 +2048,10 @@ check_opcode (Opcode opcode)
 {
   if ((opcode < Bvarref) ||
       /* P2-3 (#159): lexref/lexset live in the gap between Bassq and
-         Bconstant; everything else in the gap is still invalid. */
+         Bconstant; everything else in the gap is still invalid.
+         P2 follow-up (#178): envcell shares the same gap. */
       ((opcode > Bassq && opcode < Bconstant) &&
-       opcode != Blexref && opcode != Blexset))
+       opcode != Blexref && opcode != Blexset && opcode != Benvcell))
     invalid_byte_code ("invalid opcode in instruction stream",
 		       make_fixnum (opcode));
 }
@@ -2304,6 +2320,7 @@ optimize_byte_code (/* in */
 
 	case Blexref:					/* P2-3 (#159) */
 	case Blexset: /* one uint8 operand: environment cell index */
+	case Benvcell: /* one uint8 operand: raw env slot */
 	  READ_OPERAND_1;
 	  WRITE_INT8 (arg, program_ptr);
 	  break;
