@@ -110,6 +110,28 @@ add_test(
 )
 set_tests_properties(configure-widget-dialog-guard PROPERTIES TIMEOUT 420)
 
+# P2 no-regression performance gate (#175).  The stock dynamic baseline
+# binary comes from the P2_BENCH_STOCK environment variable (a path to a
+# binary from a stock build); absent, the driver prints SKIP: and the
+# test reports skipped, so a default ctest run stays green on hosts
+# without a second build.  The driver does its own preflight (comparable
+# configure, fresh dumps, distinct binaries) and grades medians over
+# randomized paired rounds; a FAIL: line fails the test.
+add_test(
+  NAME lexbind-perf-gate
+  COMMAND "${CMAKE_COMMAND}"
+    "-DP2_BENCH=${CMAKE_CURRENT_SOURCE_DIR}/lexbind-p2-bench.el"
+    "-DP2_BENCH_P2=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
+    "-DP2_BENCH_SCRATCH=${CMAKE_BINARY_DIR}/tests/perf-gate-scratch"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/perf-gate-test.cmake"
+)
+set_tests_properties(lexbind-perf-gate PROPERTIES
+  TIMEOUT 1800
+  LABELS "perf"
+  FIXTURES_REQUIRED xemacs_build
+  FAIL_REGULAR_EXPRESSION "FAIL:"
+  SKIP_REGULAR_EXPRESSION "SKIP:")
+
 # Convenience target: `make check` runs ctest
 add_custom_target(check
   COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
