@@ -5300,11 +5300,37 @@ optimized away--just byte compile and return the BODY."
       (byte-compile-out 'byte-catch 0))))
 
 (defun byte-compile-unwind-protect (form)
-  (byte-compile-push-constant
-   (byte-compile-top-level-body (cdr (cdr form)) t))
-  (byte-compile-out 'byte-unwind-protect 0)
-  (byte-compile-form-do-effect (car (cdr form)))
-  (byte-compile-out 'byte-unbind 1))
+  ;; P3: a cleanup that references lexical variables must run with the
+  ;; enclosing frame's environment.  Compiled as a detached top-level
+  ;; body (the stock shape) it carries no environment, so any Blexref
+  ;; inside it failed at run time with "Blexref outside the function
+  ;; environment" -- the shape memoize's cleanup has.  When the cleanup
+  ;; captures lexical variables, compile it as a closure instead: the
+  ;; captured cells are read from the enclosing frame when the
+  ;; unwind-protect is established, and the cleanup is funcalled with
+  ;; that environment when it runs.
+  (let* ((cleanup (cdr (cdr form)))
+	 (cleanup-lambda (cons 'lambda (cons nil cleanup)))
+	 (captures (and (byte-compile-lexbind-p)
+			(byte-compile-lexbind-captures-of-lambda
+			 cleanup-lambda))))
+    (if captures
+	(progn
+	  ;; Emit the closure, then wrap it TWICE: the unwind action is
+	  ;; a FORM, and the VM hands it to `progn', which evaluates each
+	  ;; element of the list as a form.  The stock shape is
+	  ;; `((byte-code ...))' -- a list holding the call form -- so
+	  ;; the cleanup is called.  `((closure))' has the same shape.
+	  (byte-compile-lexbind-emit-closure cleanup-lambda)
+	  (byte-compile-push-constant nil)
+	  (byte-compile-out 'byte-cons 0)
+	  (byte-compile-push-constant nil)
+	  (byte-compile-out 'byte-cons 0))
+      (byte-compile-push-constant
+       (byte-compile-top-level-body cleanup t)))
+    (byte-compile-out 'byte-unwind-protect 0)
+    (byte-compile-form-do-effect (car (cdr form)))
+    (byte-compile-out 'byte-unbind 1)))
 
 ;;(defun byte-compile-track-mouse (form)
 ;;  (byte-compile-form

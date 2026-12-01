@@ -229,3 +229,26 @@
     (Assert (consp (aref env 1))))
   (Assert (equal (funcall closure) '(beta alpha))))
 
+;; ---- P3 regression: `unwind-protect' cleanup with lexical captures ---
+;; The cleanup of an `unwind-protect' is compiled as a detached top-level
+;; body, which carries no environment: a Blexref inside it failed at run
+;; time with "Blexref outside the function environment".  The shape is
+;; memoize's cleanup -- a `let' in the cleanup that reads a variable
+;; captured by the enclosing closure.  Red pre-fix.
+(defvar lexbind-cconv-unwind-log nil)
+
+(let* ((byte-compile-lexical-binding t)
+       (code (byte-compile
+	      '(lambda ()
+		 (let ((captured 41))
+		   (let ((m (lambda ()
+			       (unwind-protect
+				   nil
+				 (let ((seen captured))
+				   (setq lexbind-cconv-unwind-log seen))))))
+		     (funcall m)
+		     lexbind-cconv-unwind-log))))))
+  (Assert (eq (funcall code) 41)
+          'unwind-protect-lexical-cleanup
+          "an unwind-protect cleanup that reads a captured variable must run with the enclosing environment"))
+
