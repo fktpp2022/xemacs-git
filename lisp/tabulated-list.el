@@ -76,43 +76,32 @@ non-nil FLIP reverses the sort order.")
     (or found
         (error "No column named %s" name))))
 
-;; XEmacs's `lambda' is dynamically scoped, so a sorting predicate cannot
-;; close over a local variable; the column index and any custom sorter are
-;; passed through these dynamic variables instead.  They are set by
-;; `tabulated-list--get-sorter' and read only during the `sort' that
-;; immediately follows, so there is no reentrancy hazard.
-(defvar tabulated-list--sort-column-index 0)
-(defvar tabulated-list--sorter nil)
-
-(defun tabulated-list--default-sorter (a b)
-  "Compare entries A and B on the column named by the current sort key."
-  (let ((x (aref (cadr a) tabulated-list--sort-column-index))
-        (y (aref (cadr b) tabulated-list--sort-column-index)))
-    (string< (if (stringp x) x (car x))
-             (if (stringp y) y (car y)))))
-
-(defun tabulated-list--selected-sorter (a b)
-  "Compare entries A and B with the sorter selected by `tabulated-list--get-sorter'."
-  (funcall (or tabulated-list--sorter #'tabulated-list--default-sorter) a b))
-
-(defun tabulated-list--sort-reverse (a b)
-  "Like `tabulated-list--selected-sorter', but with the arguments reversed."
-  (tabulated-list--selected-sorter b a))
-
+;; P3: reverted to upstream's closure sorter.  Lexical binding landed
+;; (P2), so a sorting predicate CAN close over a local variable now; the
+;; upstream escaping closures over the column index and custom sorter are
+;; restored, dropping the dynamic-specials refactor from PR #74.  Upstream
+;; target: emacs-mirror/emacs @ 12c78bdc6d6d96efdf188352dc1547131d8a6c30,
+;; lisp/emacs-lisp/tabulated-list.el:413-432.
 (defun tabulated-list--get-sorter ()
-  "Return a sorting predicate for `tabulated-list-entries', or nil.
-See `tabulated-list-sort-key' for the meaning of the sort key; a
-non-nil FLIP there reverses the order."
+  "Return a sorting predicate for the current tabulated-list.
+Return nil if `tabulated-list-sort-key' specifies an unsortable
+column.  Negate the predicate that would be returned if
+`tabulated-list-sort-key' has a non-nil cdr."
   (when (and tabulated-list-sort-key
              (car tabulated-list-sort-key))
     (let* ((sort-column (car tabulated-list-sort-key))
            (n (tabulated-list--column-number sort-column))
            (sorter (nth 2 (aref tabulated-list-format n))))
-      (setq tabulated-list--sort-column-index n
-            tabulated-list--sorter (if (eq sorter t) nil sorter))
+      (when (eq sorter t); Default sorter checks column N:
+        (setq sorter (lambda (A B)
+                       (let ((a (aref (cadr A) n))
+                             (b (aref (cadr B) n)))
+                         (string< (if (stringp a) a (car a))
+                                  (if (stringp b) b (car b)))))))
+      ;; Reversed order.
       (if (cdr tabulated-list-sort-key)
-          #'tabulated-list--sort-reverse
-        #'tabulated-list--selected-sorter))))
+          (lambda (a b) (funcall sorter b a))
+        sorter))))
 
 (defun tabulated-list-print-col (n col-desc x)
   "Insert column N of an entry at point.
