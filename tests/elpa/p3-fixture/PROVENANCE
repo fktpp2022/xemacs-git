@@ -50,8 +50,10 @@ melpa/memoize-20220718.1430.tar
   Note:         memoize's default timeout ("2 hours") schedules a
                 GNU `run-at-time`, which this XEmacs does not provide;
                 tests bind `memoize-default-timeout' to nil, so the
-                timer arm never runs. Tracked separately as a timer-API
-                gap, not a closure issue.
+                timer arm never runs. A timer-API gap, not a closure
+                issue; the P3 gate does not depend on it. See
+                docs/planning/lexbinding-milestone.md, "P3 gate
+                verdicts / Open items", for the issue draft.
 
 Index requirements
 ------------------

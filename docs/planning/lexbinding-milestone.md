@@ -310,6 +310,44 @@ Work items:
 this XEmacs does not provide. That is a timer-API gap, not a closure issue; the tests bind
 `memoize-default-timeout` to nil so the timer arm never fires.
 
+#### Open item: the timer-API gap
+
+Issue draft, ready to file (the tracker write was not authorized in the P3 session, so this
+lives here instead):
+
+> **Title:** Timer API: GNU's `run-at-time` has no XEmacs equivalent
+>
+> **Label:** `needs-triage`
+>
+> Part of the lexbinding P3 work (PR #180), which surfaces this as a gap that is *not* a
+> closure issue.
+>
+> GNU Emacs has `run-at-time`, `cancel-timer` and friends. XEmacs 21.5 has none of them. The
+> acceptance package `memoize` uses `run-at-time` for its timeout arm:
+>
+> ```elisp
+> ;; memoize.el (github.com/skeeto/emacs-memoize @ 51b0759)
+> (if timeout
+>     (run-at-time (lambda () ...) seconds))
+> ```
+>
+> The P3 milestone installs `memoize` from the offline fixture and *runs* it
+> (`tests/automated/elpa-p3-smoke-tests.el`). With the default timeout, the first cached call
+> signals `void-function run-at-time`. The tests bind `memoize-default-timeout` to nil so the
+> timer arm never fires — correct for a lexical-binding milestone, but the API gap stays for
+> any package that wants a timer.
+>
+> Note the shape of the failure: memoize's timeout arm is an **escaping closure** — it
+> captures the memoization table. It is the same shape `#33` (the original memoize witness)
+> was about, so a future timer implementation has to keep lexical binding working through
+> it, not just schedule a callback.
+>
+> Either port GNU's `run-at-time` (and `cancel-timer`) to XEmacs, or decide that XEmacs will
+> not grow a timer API and record that the acceptance set must avoid `run-at-time`.
+>
+> Not blocking the P3 gate: the acceptance tests bind `memoize-default-timeout` to nil, and
+> the gap is orthogonal to closure conversion.
+
 ## Deliberately unfrozen (fog, not decisions)
 
 - What `lexical-let` (`lisp/cl-macs.el:1705-1745`) becomes once real binding exists —
