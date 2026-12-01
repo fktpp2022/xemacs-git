@@ -1218,10 +1218,27 @@ Stack size in bytes for each coroutine.  Default is 262144 (256KB).
 */);
   Vasync_coroutine_stack_size = CORO_DEFAULT_STACK_SIZE;
 
-  /* Staticpro the scheduler's saved handler-list slot so its head cons
-     stays rooted while the interpreter is running inside a coroutine. */
+  /* The scheduler's saved handler-list slot is NOT staticpro'd.
+     `sched_condition_handlers' is a snapshot of the outer world's
+     `Vcondition_handlers' chain, taken at coroutine swap-in and
+     restored at swap-out.  Between ticks it is stale: the chain it
+     points at may have been unwound in the meantime, and
+     `condition_bind_unwind' / `condition_case_unwind' free the conses
+     of a chain they unwind.  Rooting the snapshot therefore left the
+     collector marking freed conses -- a use-after-free, caught by the
+     collector as "marked a free lrecord" -- which aborted the process
+     at the next collection.
+
+     The snapshot only needs to be rooted while the interpreter is
+     running inside a coroutine, because then the outer chain is
+     reachable from nowhere else: `coro_reattach_condition_handlers'
+     replaces the global `Vcondition_handlers' with the coroutine's own
+     chain.  That case is handled explicitly, in
+     `async_scheduler_mark_gcpros', which pushes the snapshot when
+     `current_coro' is non-nil.  At top level the live global
+     `Vcondition_handlers' is marked by the normal GC path, and the
+     snapshot must not be touched at all.  */
   sched_condition_handlers = Qnil;
-  staticpro (&sched_condition_handlers);
 
   /* Cache the symbol used as the timeout callback for wakeups.  We use the
      interned symbol directly so `call1' can look up its function value when
