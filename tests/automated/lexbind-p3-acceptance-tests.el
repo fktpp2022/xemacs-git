@@ -39,11 +39,12 @@
 ;;       over their definition-time environment.
 ;;   (c) loads it BYTE-COMPILED, from the copy compiled in (a).
 ;;
-;; The four use-package files that the reliance audit classes as (e) --
-;; the cookie is inert for them, they declare it but nothing in the file
-;; needs it (docs/research/lexbind-reliance-audit.md) -- get a load proof
-;; of their own: the load must not merely avoid erroring, it must leave
-;; the file's entry points defined and usable.
+;; The five files that the reliance audit classes as (e) -- the cookie is
+;; inert for them, they declare it but nothing in the file needs it
+;; (docs/research/lexbind-reliance-audit.md, P3 addendum: `macroexp.el`
+;; was reclassified to (e)) -- get a load proof of their own: the load
+;; must not merely avoid erroring, it must leave the file's entry points
+;; defined and usable.
 
 ;;; Code:
 
@@ -77,7 +78,8 @@
 ;;; entry points must survive the load unchanged.
 
 (defconst lexbind-p3-inert-files
-  '(("use-package.el" . use-package)
+  '(("macroexp.el" . macroexp-progn)
+    ("use-package.el" . use-package)
     ("use-package-delight.el" . use-package-normalize/:delight)
     ("use-package-ensure.el" . use-package-handler/:ensure)
     ("use-package-xemacs.el" . use-package-ensure-elpa-xemacs)))
