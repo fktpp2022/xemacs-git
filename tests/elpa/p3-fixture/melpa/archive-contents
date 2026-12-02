@@ -1,0 +1,25 @@
+(1
+ (ctable
+  . [(20210128 629)
+     nil
+     "Table component for Emacs Lisp."
+     tar
+     ((:url . "https://github.com/kiwanami/emacs-ctable")
+      (:commit . "48b73742757a3ae5736d825fe49e00034cc453b5")
+      (:revdesc . "48b73742757a"))])
+ (fix-word
+  . [(20260802 938)
+     nil
+     "Convenient word transformation."
+     tar
+     ((:url . "https://github.com/mrkkrp/fix-word")
+      (:commit . "e29889f9819488360b48237dfbf06ce2a75c01f5")
+      (:revdesc . "e29889f98194"))])
+ (memoize
+  . [(20220718 1430)
+     nil
+     "Memoization functions."
+     tar
+     ((:url . "https://github.com/skeeto/emacs-memoize")
+      (:commit . "51b075935ca7070f62fae1d69fe0ff7d8fa56fdd")
+      (:revdesc . "51b075935ca7"))]))

@@ -10,13 +10,19 @@ environment shape in [#144](https://github.com/fktpp2022/xemacs-git/issues/144).
 
 ## Success test
 
-The **twelve** `lisp/` files that already declare the `-*- lexical-binding: t -*-` header —
+The **thirteen** `lisp/` files that already declare the `-*- lexical-binding: t -*-` header —
 `tabulated-list.el`, `macroexp.el`, `subr-x.el`, `cl-lib.el`, `bind-key.el`,
 `use-package.el`, `use-package-core.el`, `use-package-bind-key.el`,
 `use-package-delight.el`, `use-package-diminish.el`, `use-package-ensure.el`,
-`use-package-xemacs.el` — plus the upstream packages **`ctable`**, **`fix-word`** and
-**`memoize`**, run **stock and byte-compiled**. Nothing is left to decide before someone
-writes C.
+`use-package-xemacs.el`, `lexbind-dump-demo.el` — plus the upstream packages **`ctable`**,
+**`fix-word`** and **`memoize`**, run **stock and byte-compiled**. Nothing is left to
+decide before someone writes C.
+
+(The count is thirteen, not the twelve the plan originally said: `lisp/lexbind-dump-demo.el`
+carries the header too, added by P1-4. The header counts only on the *first line* — that is
+where the byte compiler's `byte-compile-lexbind-cookie-p` and the loader both look — and
+`lisp/bytecomp.el` and `lisp/update-elc-2.el` merely *mention* the header in a comment or a
+docstring, so a plain `grep -l` over `lisp/*.el` over-counts them.)
 
 Reference implementation (cite, do not merge): branch
 [`prototype/lexbind-capture-spike`](https://github.com/fktpp2022/xemacs-git/tree/prototype/lexbind-capture-spike)
@@ -33,8 +39,10 @@ is a #141 follow-up).
 **Runtime variable capture, including escaping closures, with mutable cells — and nothing
 else.** Local function bindings are *not* needed (nothing in the acceptance set calls
 `cl-labels`; `bind-key`'s lone `cl-flet` is served by the existing dynamic shim); the
-expansion-time environment is empty across the whole set; six of the twelve headers
-declare the feature and need none of it. GNU-complete means Tier R
+expansion-time environment is empty across the whole set; five of the thirteen headers
+declare the feature and need none of it. (The audit counted six, but P3 reverted
+`tabulated-list.el` to upstream's closure-based sorter, which needs the feature after all —
+see `docs/research/lexbind-reliance-audit.md` for the addendum.) GNU-complete means Tier R
 (`docs/research/lexbind-gnu-semantics.md` Bottom line): special-variable exemption via
 `defvar`/`defconst`, lexical `let`/arg bindings, escaping closures, mutable capture,
 `(eval FORM t)`, `special-variable-p`. P1 ships exactly this, interpreted; P2 adds Tier C
@@ -255,15 +263,90 @@ Work items:
    two escaping closures, no new category
    ([#133](https://github.com/fktpp2022/xemacs-git/issues/133)). Deferred to P3, not P2:
    only once compiled lexbound `.elc` works.
-3. **The twelve vendored files verified** stock and byte-compiled (success test below).
+3. **The vendored files verified** stock and byte-compiled (success test below). The set is
+   the `lisp/` files carrying the `lexical-binding: t` cookie **on their first line** —
+   **thirteen**, not twelve: the count in the plan predates `lisp/lexbind-dump-demo.el`,
+   which P1-4 added. `tests/automated/lexbind-p3-acceptance-tests.el` derives the set
+   from the tree and asserts it, so the count is pinned by a test rather than by prose.
 4. Core XEmacs lisp is **not** converted (standing rule).
 
 ### P3 gate checklist
 
-- [ ] All prior gates still green.
-- [ ] Success test passes: twelve `lisp/` files + `ctable` + `fix-word` + `memoize`, stock
-      **and** byte-compiled, fresh XEmacs process.
-- [ ] `ctest -L gui` probes green; dump + bootstrap green (dumped lexbound files compiled).
+- [x] All prior gates still green.
+- [x] Success test passes: the thirteen `lisp/` files + `ctable` + `fix-word` + `memoize`,
+      stock **and** byte-compiled, fresh XEmacs process.
+- [x] `ctest -L gui` probes green; dump + bootstrap green (dumped lexbound files compiled).
+
+### P3 gate verdicts
+
+| Gate item | Verdict | Notes |
+|---|---|---|
+| Acceptance set installs and runs | **Pass** | `tests/automated/elpa-p3-smoke-tests.el`: 32/32. `ctable`, `fix-word` and `memoize` install from the offline fixture and are then *exercised*, not merely installed — each behavior check runs twice, once against the package source loaded as source and once against the byte code `elpa-install` produced from it. |
+| Vendored `lisp/` files, stock and compiled | **Pass** | `tests/automated/lexbind-p3-acceptance-tests.el`: 88/88. Each of the thirteen cookie files is byte-compiled from a scratch copy, loaded stock, and loaded byte-compiled; the four `(e)`-classified use-package files must additionally leave their entry points defined. |
+| `tabulated-list.el` sorter back to upstream | **Pass** | `4e2b789d9` — the closure-based sorter is restored, dropping the two specials from PR #74. |
+| `ctest` (whole suite) | **Pass** | 72/72 (`elpa-live-tests` skipped: network-labelled by design). |
+| `ctest -L gui` | **Pass** | 4/4. |
+| Dump + bootstrap | **Pass** | `cmake --build build_clean` green: full dump, then the `update-elc` bootstrap rebuilds every tree `.elc`. |
+| Prior gates (P1, P2) still green | **Pass** | 291/291 across the ten `lexbind-*` test files. |
+
+**Two defects found and fixed on the way to the gate.**
+
+1. **`unwind-protect` cleanups lost their lexical environment** (`035f68c82`). The cleanup of
+   an `unwind-protect` was compiled as a detached top-level body, which carries no
+   environment, so any `Blexref` inside it failed at run time with "Blexref outside the
+   function environment" — exactly memoize's shape. Cleanups that capture lexical variables
+   are now compiled as closures. Regression test:
+   `tests/automated/lexbind-cconv-tests.el`, `unwind-protect-lexical-cleanup`.
+2. **The collector marked a freed cons** (`9c3c6ca8f`). `sched_condition_handlers` is a
+   snapshot of the outer world's `Vcondition_handlers` chain, taken at coroutine swap-in and
+   restored at swap-out; between ticks it is stale, and `condition_bind_unwind` /
+   `condition_case_unwind` free the conses of a chain they unwind. The snapshot was
+   `staticpro`'d, so the collector marked it at every collection and aborted the process
+   with "marked a free lrecord" — surfacing only once the acceptance packages made the
+   elpa client tick the scheduler. The snapshot is now rooted only while the interpreter
+   runs inside a coroutine, which is where it is actually needed.
+
+**Open, not blocking the gate:** memoize's default timeout calls GNU's `run-at-time`, which
+this XEmacs does not provide. That is a timer-API gap, not a closure issue; the tests bind
+`memoize-default-timeout` to nil so the timer arm never fires.
+
+#### Open item: the timer-API gap
+
+Issue draft, ready to file (the tracker write was not authorized in the P3 session, so this
+lives here instead):
+
+> **Title:** Timer API: GNU's `run-at-time` has no XEmacs equivalent
+>
+> **Label:** `needs-triage`
+>
+> Part of the lexbinding P3 work (PR #180), which surfaces this as a gap that is *not* a
+> closure issue.
+>
+> GNU Emacs has `run-at-time`, `cancel-timer` and friends. XEmacs 21.5 has none of them. The
+> acceptance package `memoize` uses `run-at-time` for its timeout arm:
+>
+> ```elisp
+> ;; memoize.el (github.com/skeeto/emacs-memoize @ 51b0759)
+> (if timeout
+>     (run-at-time (lambda () ...) seconds))
+> ```
+>
+> The P3 milestone installs `memoize` from the offline fixture and *runs* it
+> (`tests/automated/elpa-p3-smoke-tests.el`). With the default timeout, the first cached call
+> signals `void-function run-at-time`. The tests bind `memoize-default-timeout` to nil so the
+> timer arm never fires — correct for a lexical-binding milestone, but the API gap stays for
+> any package that wants a timer.
+>
+> Note the shape of the failure: memoize's timeout arm is an **escaping closure** — it
+> captures the memoization table. It is the same shape `#33` (the original memoize witness)
+> was about, so a future timer implementation has to keep lexical binding working through
+> it, not just schedule a callback.
+>
+> Either port GNU's `run-at-time` (and `cancel-timer`) to XEmacs, or decide that XEmacs will
+> not grow a timer API and record that the acceptance set must avoid `run-at-time`.
+>
+> Not blocking the P3 gate: the acceptance tests bind `memoize-default-timeout` to nil, and
+> the gap is orthogonal to closure conversion.
 
 ## Deliberately unfrozen (fog, not decisions)
 

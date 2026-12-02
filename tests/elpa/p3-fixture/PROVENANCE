@@ -1,0 +1,63 @@
+Lexbinding P3 offline fixture: provenance
+=========================================
+
+Hand-built, network-free fixture used by tests/automated/elpa-tests.el
+for the P3 acceptance set (lexbinding-milestone.md, P3 work item 1).
+It vendors the three upstream packages #51 excluded on closure grounds
+(ctable, fix-word) plus the #33 witness (memoize), at the exact commits
+pinned by docs/research/lexbind-reliance-audit.md. Unmodified upstream
+sources with their embedded copyright and license notices intact; the
+`-pkg.el` files are hand-written for this fixture. The index is
+hand-written, not trimmed from a live MELPA index.
+
+Layout
+------
+
+melpa/archive-contents   hand-written version-1 index: the three packages
+melpa/ctable-20210128.629.tar
+melpa/fix-word-20260802.938.tar
+melpa/memoize-20220718.1430.tar
+
+Each tar holds `<name>-<version>/<name>.el` (the pinned source, byte
+identical to the commit below) plus `<name>-<version>/<name>-pkg.el`.
+
+Artifacts
+---------
+
+melpa/ctable-20210128.629.tar
+  Package:      ctable
+  Version:      20210128.629
+  Kind:         tar
+  Source:       github.com/kiwanami/emacs-ctable
+  Commit:       48b73742757a3ae5736d825fe49e00034cc453b5 (HEAD, 2021-01-28)
+  License:      GNU General Public License v3 or later (in ctable.el)
+
+melpa/fix-word-20260802.938.tar
+  Package:      fix-word
+  Version:      20260802.938
+  Kind:         tar
+  Source:       github.com/mrkkrp/fix-word
+  Commit:       e29889f9819488360b48237dfbf06ce2a75c01f5 (HEAD, 2026-08-02)
+  License:      GNU General Public License v3 or later (in fix-word.el)
+
+melpa/memoize-20220718.1430.tar
+  Package:      memoize
+  Version:      20220718.1430
+  Kind:         tar
+  Source:       github.com/skeeto/emacs-memoize
+  Commit:       51b075935ca7070f62fae1d69fe0ff7d8fa56fdd (v1.1, HEAD)
+  License:      public domain, unencumbered (in memoize.el)
+  Note:         memoize's default timeout ("2 hours") schedules a
+                GNU `run-at-time`, which this XEmacs does not provide;
+                tests bind `memoize-default-timeout' to nil, so the
+                timer arm never runs. A timer-API gap, not a closure
+                issue; the P3 gate does not depend on it. See
+                docs/planning/lexbinding-milestone.md, "P3 gate
+                verdicts / Open items", for the issue draft.
+
+Index requirements
+------------------
+
+All three entries declare no requirements: each package's only
+dependency is core-provided `cl-lib`, so the fixtures resolve without
+touching any archive, which is the point of an offline fixture.

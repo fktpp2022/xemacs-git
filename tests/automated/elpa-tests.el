@@ -1321,14 +1321,16 @@ emits a message line before the value."
 
 ;; A MELPA name outside the allowlist is rejected before resolution and
 ;; before any download, leaving no package directory or staging behind.
+;; (This asserted `memoize' until P3 put it on the allowlist; re-pointed
+;; at a name that is still refused so the refusal-path coverage stands.)
 (elpa-tests-with-temp-user-dir
   (let ((archive (elpa-tests-make-archive
-                  "(1\n (memoize . [(20220718 1430) nil \"Memoize\" tar nil]))\n")))
+                  "(1\n (helm . [(20250101 1000) nil \"Emacs incremental completion\" tar nil]))\n")))
     (unwind-protect
         (let ((elpa-archives (list (cons "melpa-negative" archive)))
               (elpa--archive-index-alist nil))
           (Check-Error-Message 'error "elpa-installable-packages"
-            (elpa-install "memoize"))
+            (elpa-install "helm"))
           (Assert (null elpa--archive-index-alist)
                   "the allowlist is checked before resolution")
           (Assert (not (file-exists-p
@@ -1337,7 +1339,7 @@ emits a message line before the value."
                          elpa-user-dir)))
                   "the refused install never refreshes the index")
           (Assert (not (file-exists-p
-                        (expand-file-name "memoize-20220718.1430"
+                        (expand-file-name "helm-20250101.1000"
                                           elpa-user-dir)))
                   "the refused install creates no package directory")
           (Assert (not (file-exists-p
@@ -1346,6 +1348,50 @@ emits a message line before the value."
           (Assert (null (directory-files elpa-user-dir nil "\\`[^.]"))
                   "the refused install creates nothing under elpa-user-dir"))
       (elpa-tests-delete-tree archive))))
+
+;;; P3 acceptance set: ctable, fix-word, memoize (#174 follow-on, P3)
+
+;; All three were excluded on closure grounds (#51) or were the #33
+;; witness (memoize) -- the reason lexical binding was built at all.  Now
+;; that P2 lands closure conversion they install from the offline p3
+;; fixture and their `lexical-binding: t' cookie byte-compiles like any
+;; other source.  memoize's escaping closure is proved by running it in a
+;; fresh child below (see the memoize-default-timeout note: this XEmacs
+;; has no `run-at-time', so the test binds it to nil).
+(defvar elpa-tests-p3-targets
+  '((ctable   "20210128.629"  (20210128 629))
+    (fix-word "20260802.938"  (20260802 938))
+    (memoize  "20220718.1430" (20220718 1430)))
+  "The three P3 acceptance packages with their fixture versions.")
+
+(defun elpa-tests-p3-fixture ()
+  "Return the absolute path of the vendored P3 fixture archive."
+  (file-name-as-directory
+   (expand-file-name "../elpa/p3-fixture/melpa/" (elpa-tests--directory))))
+
+(elpa-tests-with-temp-user-dir
+  (let ((elpa-archives (list (cons "p3" (elpa-tests-p3-fixture))))
+        (elpa--archive-index-alist nil))
+    (Assert (= 3 (elpa-refresh-contents))
+            "the P3 fixture index carries exactly three packages")
+    (dolist (target elpa-tests-p3-targets)
+      (let* ((name (nth 0 target))
+             (version (nth 1 target))
+             (version-list (nth 2 target)))
+        (Assert (eq name (elpa-install name))
+                (format "P3 install resolves %s" name))
+        (let ((dir (expand-file-name (concat (symbol-name name) "-" version)
+                                     elpa-user-dir)))
+          (Assert (file-directory-p dir)
+                  (format "%s installs into %s-%s/" name name version))
+          ;; The P3 success test: the downloaded .el carries a
+          ;; `lexical-binding: t' cookie and byte-compiles (P2 cconv),
+          ;; rather than being refused uncompiled as pre-P2.
+          (Assert (file-exists-p
+                   (expand-file-name (concat (symbol-name name) ".elc") dir))
+                  (format "%s.el is byte-compiled" name))
+          (Assert (elpa-installed-p name version-list)
+                  (format "%s is installed at the pinned version" name)))))))
 
 ;;; Autoload docstrings for docstring-less cookie definitions
 

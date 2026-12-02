@@ -107,9 +107,10 @@
                  '("c" "b" "a"))
           "a non-nil FLIP reverses the sort order"))
 
-;; A custom sorter is a predicate over the entries, and FLIP must reverse it
-;; without breaking the dynamically scoped closure (XEmacs has no lexical
-;; binding, so this exercises the named-sorter path).
+;; A custom sorter is a predicate over the entries, and FLIP must reverse it.
+;; After the P3 revert (tabulated-list--get-sorter back to upstream), the flip
+;; wrapper and the default sorter are closures over `sorter'/`n' that outlive
+;; their let* frame -- exercised byte-compiled by this test's compiled pass.
 (let* ((format [("Name" 6 t)
                 ("Rank" 6 (lambda (a b)
                             (< (string-to-number (aref (cadr a) 1))

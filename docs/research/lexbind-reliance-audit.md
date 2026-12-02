@@ -342,6 +342,25 @@ binder — with mutable cells for `setq`-inside-the-closure.**
   runtime code. Half the acceptance "declares" lexical binding and needs
   nothing from it.
 
+## Addendum (P3, 2026-12-02)
+
+Two changes since the measurement above, both recorded here so the counts in this
+document and in `docs/planning/lexbinding-milestone.md` agree with the tree:
+
+* **The header set is thirteen, not twelve.** `lisp/lexbind-dump-demo.el` carries
+  `lexical-binding: t` on its first line (P1-4 added it as the dump-time carrier of a live
+  interpreted closure). It is not classified above; it is a demo file whose two definitions
+  both close over their definition-time bindings, so it is (a), escaping.
+  The count is thirteen only when the cookie is required on the *first line* — a plain
+  `grep -l 'lexical-binding: t' lisp/*.el` also matches `lisp/bytecomp.el` and
+  `lisp/update-elc-2.el`, which merely mention the header in a docstring and a comment.
+* **`tabulated-list.el` is no longer (e).** P3 reverted the file to upstream's
+  closure-based sorter, dropping the two specials PR #74 installed to avoid closures; the
+  sorter's lambdas escape into `tabulated-list-format` and are funcalled later, so the file
+  is (a), escaping. The (e) count is therefore **five of thirteen**: `macroexp.el`,
+  `use-package.el`, `use-package-delight.el`, `use-package-ensure.el`,
+  `use-package-xemacs.el`.
+
 **Which files still fail (a)+(b):** none of the acceptance set fails on lexical
 grounds once (a)+(b) exist — every reliance measured here is inside those two
 categories, and the three executed/recorded closure failures (ctable's escaping

@@ -38,6 +38,7 @@ docs/reference/
 **/auto-autoloads.el
 build_debug/
 build_clean/
+build_p3/
 build_release/
 .scratch/
 
