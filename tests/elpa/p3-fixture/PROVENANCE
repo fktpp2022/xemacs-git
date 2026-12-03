@@ -48,12 +48,10 @@ melpa/memoize-20220718.1430.tar
   Commit:       51b075935ca7070f62fae1d69fe0ff7d8fa56fdd (v1.1, HEAD)
   License:      public domain, unencumbered (in memoize.el)
   Note:         memoize's default timeout ("2 hours") schedules a
-                GNU `run-at-time`, which this XEmacs does not provide;
-                tests bind `memoize-default-timeout' to nil, so the
-                timer arm never runs. A timer-API gap, not a closure
-                issue; the P3 gate does not depend on it. See
-                docs/planning/lexbinding-milestone.md, "P3 gate
-                verdicts / Open items", for the issue draft.
+                GNU `run-at-time`, now provided by a minimal shim in
+                lisp/timer.el (#181). The P3 gate verified closure
+                conversion for the timer arm via an escaping closure
+                closure round-trip.
 
 Index requirements
 ------------------

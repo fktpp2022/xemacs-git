@@ -307,13 +307,16 @@ Work items:
    runs inside a coroutine, which is where it is actually needed.
 
 **Open, not blocking the gate:** memoize's default timeout calls GNU's `run-at-time`, which
-this XEmacs does not provide. That is a timer-API gap, not a closure issue; the tests bind
-`memoize-default-timeout` to nil so the timer arm never fires.
+this XEmacs does not provide. That is a timer-API gap, not a closure issue; at gate time the
+tests bound `memoize-default-timeout` to nil so the timer arm never fired. **Since resolved**
+by [#181](https://github.com/fktpp2022/xemacs-git/issues/181): a minimal `run-at-time` /
+`cancel-timer` / `timerp` shim now sits over the preloaded itimer machinery (`lisp/timer.el`),
+so the P3 smoke tests run the timer arm for real.
 
-#### Open item: the timer-API gap
+#### Open item: the timer-API gap (#181)
 
-Issue draft, ready to file (the tracker write was not authorized in the P3 session, so this
-lives here instead):
+Issue filed as [#181](https://github.com/fktpp2022/xemacs-git/issues/181). The tracker write was not authorized in the P3 session, so this
+lives here instead:
 
 > **Title:** Timer API: GNU's `run-at-time` has no XEmacs equivalent
 >

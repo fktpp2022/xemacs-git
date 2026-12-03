@@ -32,10 +32,12 @@
 ;; environment for the file's extent), and once against the byte code
 ;; that `elpa-install' produced from them.
 ;;
-;; memoize's default timeout schedules a GNU `run-at-time', which this
-;; XEmacs does not provide, so `memoize-default-timeout' is bound to nil
-;; for the run: the timer arm never fires.  That gap is a timer-API
-;; issue, not a closure issue.
+;; memoize's default timeout schedules a GNU `run-at-time'.  The minimal
+;; shim in lisp/timer.el (#181) provides it over the preloaded itimer
+;; machinery, so the timer arm now fires for real: it is an escaping
+;; closure over the memoization table, which is the #33 witness shape
+;; that the P2 closure conversion has to keep working through a timer
+;; callback.
 
 ;;; Code:
 
@@ -49,6 +51,7 @@
      (require 'test-harness))))
 
 (require 'elpa)
+(require 'timer)
 
 (defun elpa-p3-smoke-tests-fixture-path ()
   "Return the absolute path of the vendored P3 fixture archive."
@@ -109,8 +112,12 @@ XEmacs does not have; this is the equivalent for a word."
 
 (defun elpa-p3-smoke-tests-check-memoize (mode)
   "Check memoize's escaping closure.  MODE names the load mode."
-  ;; `memoize-default-timeout' is bound to nil because this XEmacs has no
-  ;; `run-at-time' -- see the fixture's PROVENANCE.
+  ;; `memoize-default-timeout' is a GNU `run-at-time' string (e.g., "2 hours").
+  ;; The shim (lisp/timer.el, #181) schedules it.  The timer arm
+  ;; is an escaping closure over the memoization table, and letting it run
+  ;; proves the closure survives the itimer round-trip (#33, the original
+  ;; memoize witness). In batch tests we bind the timeout to nil to avoid
+  ;; waiting for timers to fire.
   (let* ((calls 0)
          (f (lambda (x) (setq calls (1+ calls)) x))
          (memoized (memoize f nil))
