@@ -1703,12 +1703,45 @@ supply a non-nil third SHADOW element."
 			     env)))
 
 (defvar cl-closure-vars nil)
+
+(defun cl-lexbound-env-p (env)
+  "Return non-nil if ENV indicates a lexbound context."
+  (member 't env))
+
+(defun cl-lexbound-p (&optional env)
+  "Non-nil when lexical binding is active for the form being expanded.
+
+When ENV is the macroexpansion environment of a lexbound source file,
+the lexbound signal appears in it; otherwise the current execution
+environment is checked."
+  (if env
+      (cl-lexbound-env-p env)
+    (or (and (boundp 'byte-compile-lexical-binding)
+             byte-compile-lexical-binding)
+        (and (boundp 'internal-interpreter-environment)
+             internal-interpreter-environment
+             (cl-lexbound-env-p internal-interpreter-environment)))))
+
+;; The byte-compiler warns about both via the `byte-obsolete-info' /
+;; `byte-compile-obsolete' machinery `make-obsolete' installs; nothing
+;; extra is needed here (and an explicit warn hook would also fire on
+;; every *interpreted* use, which is not desired for the core files
+;; that still use the emulation).
+(make-obsolete 'lexical-let "the lexical-binding: t header")
+(make-obsolete 'lexical-let* "the lexical-binding: t header")
+
 ;;;###autoload
 (defmacro* lexical-let (bindings &rest body &environment env)
   "Like `let', but lexically scoped.
 The main visible difference is that lambdas inside BODY will create
 lexical closures as in Common Lisp."
-  (let* ((cl-closure-vars cl-closure-vars)
+  (let ((lexbound (cl-lexbound-p env)))
+    (if lexbound
+        ;; A lexbound file needs no emulation: the file's real lexical
+        ;; binding captures for it.  Expand to the plain `let' the form
+        ;; would have been anyway.
+        (cons 'let (cons bindings body))
+    (let* ((cl-closure-vars cl-closure-vars)
 	 (vars (mapcar #'(lambda (x)
 			   (or (consp x) (setq x (list x)))
 			   (push (gensym (concat "--" (symbol-name (car x))
@@ -1742,18 +1775,23 @@ lexical closures as in Common Lisp."
 		   (mapcar #'(lambda (x)
 			       (list (list 'symbol-value (caddr x)) (cadr x)))
 			   vars))
-	    ebody))))
+	    ebody))))))
 
 ;;;###autoload
-(defmacro lexical-let* (bindings &rest body)
+(defmacro* lexical-let* (bindings &rest body &environment env)
   "Like `let*', but lexically scoped.
 The main visible difference is that lambdas inside BODY will create
 lexical closures as in Common Lisp."
-  (if (null bindings) (cons 'progn body)
-    (setq bindings (reverse bindings))
-    (while bindings
-      (setq body (list (list* 'lexical-let (list (pop bindings)) body))))
-    (car body)))
+  (if (cl-lexbound-p env)
+      (if (null bindings)
+	  (cons 'progn body)
+	(cons 'let* (cons bindings body)))
+    (if (null bindings)
+	(cons 'progn body)
+      (setq bindings (reverse bindings))
+      (while bindings
+	(setq body (list (list* 'lexical-let (list (pop bindings)) body))))
+      (car body))))
 
 (defun cl-defun-expander (func &rest rest)
   (list 'progn
