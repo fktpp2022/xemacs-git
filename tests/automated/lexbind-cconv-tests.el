@@ -187,6 +187,32 @@
           'relay-hop
           "relay-hop lambda must capture the outer variable"))
 
+;; #178 probe: relay write-through.  A closure that reads a captured
+;; variable through TWO relay frames (created before the write) must see
+;; an own-frame setq that happens after it was created.  Only a 3-level
+;; chain hits the compiler's relay branch (`byte-compile-lexbind-cell-of'
+;; :relay); a 2-level shape resolves :own and is blind to the defect.
+;; The lambda is compiled DIRECTLY (no defun wrapper): wrapping the body
+;; in a defun flattens the frame stack so the relay branch never runs and
+;; the bug stays invisible -- see the trace in the #178 issue.
+;; Pre-#178 the relay re-boxed Blexref's value into a fresh cons at
+;; creation time, so the setq mutated the outer cell but the relay kept
+;; reading the stale box: (1 2).  Post-#178 Benvcell aliases the outer
+;; cell through every relay hop, so the write is visible: (2 2).
+(let ((relay-write-through
+       (let ((byte-compile-lexical-binding t))
+         (funcall
+          (byte-compile
+           '(lambda ()
+              (let ((v 1))
+                (let ((relay (funcall (funcall
+                                       (lambda () (lambda () (lambda () v)))))))
+                  (setq v 2)
+                  (list (funcall relay) v)))))))))
+  (Assert (equal relay-write-through '(2 2))
+          'relay-write-through
+          "relay write-through: setq must be visible through a relay closure created before it (pre-#178: (1 2))"))
+
 ;; ---- cconv driven explicitly -------------------------------------------
 ;; The harness compiles this file as a lambda read from a buffer
 ;; (lisp/test-harness.el:573), which carries no file header and therefore no

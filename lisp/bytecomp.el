@@ -1151,8 +1151,12 @@ otherwise pop it")
 ;; can decode hand-emitted streams.
 (byte-defop 184  1 byte-lexref  "for lexical variable reference")
 (byte-defop 185 -1 byte-lexset  "for lexical variable assignment")
+;; P2 follow-up (#178): push the raw environment-slot cons (undereferenced),
+;; unlike byte-lexref which pushes its car.  Lets a relay hop alias the
+;; outer frame's cell so writes through either closure are visible.
+(byte-defop 186  1 byte-envcell "for raw lexical environment-cell reference")
 
-;; unused: 186-191
+;; unused: 187-191
 
 (byte-defop 192  1 byte-constant	"for reference to a constant")
 ;; codes 193-255 are consumed by byte-constant.
@@ -1255,7 +1259,7 @@ otherwise pop it")
 			 ;; belongs to byte-constant).  Check before the (< off 6)
 			 ;; packed clause, which would otherwise swallow cell
 			 ;; indices 0-5 into a bare opcode with no immediate.
-			 ((memq op '(byte-lexref byte-lexset))
+			 ((memq op '(byte-lexref byte-lexset byte-envcell))
 			  (if (>= off 256)
 			      (error "lexical cell index out of range: %d" off))
 			  (setq pc (+ 2 pc))
@@ -3426,18 +3430,13 @@ keyword %s, forcing function quoting" (car form) function)))
 ;;     capture: the compiler tracks `defvar'/`defconst' proclamations
 ;;     in `byte-compile-lexical-specials'.
 ;;   - A frame that does not bind v but contains a closure capturing v
-;;     (a relay hop from an enclosing function) re-exposes v by relaying
-;;     the outer value on reads: Blexref (P2-3) pushes the outer cell's
-;;     VALUE, which is re-boxed into the relay frame's own env slot, so
-;;     every nested level's Blexref still finds a cons cell and reads the
-;;     value through the chain.  On writes, however, a write through a
-;;     closure that was created AFTER the relay closure was captured
-;;     lands in the relay frame's per-creation box -- the relay closure
-;;     was delivered its cell at creation time, so subsequent writes to
-;;     the outer cell are not visible through the relay.  Full shared-
-;;     cell aliasing (write-through relays) requires a raw env-slot-read
-;;     opcode (Blexref pushes the cell's value, not the cell itself),
-;;     which is tracked as a follow-up and is out of scope for #177.
+;;     (a relay hop from an enclosing function) aliases v through the
+;;     raw env-slot-read opcode Benvcell (#178): the relay frame's env
+;;     slot IS the outer cell, so reads AND writes through a relay
+;;     closure stay visible to every holder of the cell, at any relay
+;;     depth.  (Pre-#178 the relay re-boxed Blexref's VALUE, which
+;;     scoped the guarantee to reads-only; tracked in the PR #165
+;;     "known limitation" note, now resolved.)
 
 (defvar byte-compile-lexical-binding nil
   "Non-nil when the compiled buffer declares `lexical-binding: t'.")
@@ -3638,11 +3637,11 @@ dynamic slot."
 ;; Read VAR's frame cell and push it onto the stack.  Used when building
 ;; the env vector for a closure: each captured variable contributes its
 ;; cell.  Routes through byte-compile-lexbind-lookup so that a relay hop
-;; (var captured, not bound in this frame) relays the outer value:
-;; Blexref pushes the outer cell's VALUE (the VM's only env-slot read
-;; opcode, and VM changes are out of scope), which is re-boxed so the
-;; grandchild's env slot holds a cons -- Blexref requires each env slot
-;; to be a cons cell.
+;; (var captured, not bound in this frame) aliases the outer cell:
+;; Benvcell (#178) pushes the outer frame's env slot undereferenced,
+;; so the relay's env entry IS the outer cell -- writes through the
+;; relay are visible to every holder (the milestone's "mutable cells"
+;; guarantee, now honored on the compiled path at all relay depths).
 (defun byte-compile-lexbind-cell-of (var)
   "Emit a reference that pushes VAR's frame cell."
   (let ((lookup (byte-compile-lexbind-lookup var)))
@@ -3650,13 +3649,10 @@ dynamic slot."
      ;; VAR is bound by this frame: its cell is in the dynamic slot.
      ((and lookup (not (cdr (cdr (car lookup)))))
       (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var)))
-     ;; VAR is a capture from an enclosing frame (a relay hop): read the
-     ;; outer cell's value via Blexref at the capture env-index and
-     ;; re-box it, so this frame's env slot carries a cons cell.
+     ;; VAR is a capture from an enclosing frame (a relay hop): alias the
+     ;; outer cell via Benvcell at the capture env-index.
      ((and lookup (cdr (cdr (car lookup))))
-      (byte-compile-out 'byte-lexref (car (cdr (car lookup))))
-      (byte-compile-push-constant nil)
-      (byte-compile-out 'byte-cons 0))
+      (byte-compile-out 'byte-envcell (car (cdr (car lookup)))))
      ;; No active frame for VAR: fall back to the plain dynamic slot.
      (t
       (byte-compile-out 'byte-varref (byte-compile-lexbind-frame-var var))))))
@@ -3817,14 +3813,10 @@ Bsetcar with the cell pushed as a preamble."
 ;; through a VECTOR environment (7th make-byte-code arg, P2-2); the
 ;; closure reads/writes it with Blexref/Blexset (P2-3), which
 ;; transfer the cell's VALUE.  Relay hops (inner lambda capturing a
-;; variable bound two-or-more frames out) relay that value on reads:
-;; the intermediate frame re-boxes it into its own env slot, so every
-;; nested level's Blexref finds a cons cell.  Writes through a
-;; relay-hopping closure go to the relay frame's per-creation box,
-;; NOT the outermost cell -- the cell is delivered at closure creation
-;; time; a write after relay-closure creation is not visible through
-;; the relay.  Raw env-slot-read support (Blexref = the cell, not the
-;; value) is tracked as a follow-up, out of #177's scope.
+;; variable bound two-or-more frames out) alias the outer cell via
+;; Benvcell (#178): the intermediate frame's env slot IS the outer
+;; cell, so reads and writes through the relay stay visible to every
+;; holder, at any relay depth.
 
 ;; Push a frame for the symbols bound by a let/let*/arglist; own
 ;; bindings start with env-index=nil, captured-p=nil.
