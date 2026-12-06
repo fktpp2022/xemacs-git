@@ -1,5 +1,8 @@
 # Research: Redisplay Assumptions on Mule Ichar under UTF-8 Internals (Issue #196)
 
+## Research Scope
+This research targets the specific `@@####` audit markers in the redisplay and font handling code. While the general concept of unicode-internal is a large task, we are cataloging the specific locations flagged in #187.
+
 ## Overview
 The `@@####` audit (#187) flagged several locations in the redisplay and glyph handling code that rely on mapping characters (`Ichar`) to a "national charset" to determine font selection. Under `UNICODE_INTERNAL`, where `Ichar` is a Unicode codepoint, this mapping is fundamentally obsolete and potentially incorrect, as characters may not belong to a single discrete charset.
 
@@ -34,6 +37,9 @@ The `@@####` audit (#187) flagged several locations in the redisplay and glyph h
 - **Assumption**: Relies on `ensure_face_cachel_complete` to populate the cache, which is internally indexed by charsets. It then simply returns the first font found.
 - **UNICODE_INTERNAL Impact**: Indirectly broken. While the "first font" bug is separate, the underlying cache it queries is built on the broken charset assumption.
 - **Blast Radius**: Widget-specific font handling in `glyphs-x.c`.
+
+### Related Documentation
+See also `docs/research/unicode-internal.md` for the broader architecture of Unicode-internal support.
 
 ## Verdict
 
