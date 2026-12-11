@@ -2049,6 +2049,34 @@ DECLARE_LSTREAM_IMPLEMENTATION (coding);
 
 static void coding_finalizer (Lstream *stream);
 
+/* Free a copy of a coding stream's state previously stored in STATE by
+   coding_stream_get_state().  coding_stream_set_state() transfers
+   ownership of the copy to the stream, but coding_writer() may reach its
+   normal-mode fall-through without ever calling it; the copy has to be
+   released there or it (and any resource copy_coding_stream() duplicated
+   into it) leaks.  Only a type that implements copy_coding_stream()
+   duplicated resources; for every other type the copy's sub-objects are
+   aliases of the live stream and must be left alone. */
+
+static void
+coding_stream_free_state (Lstream *stream, struct coding_stream_state *state)
+{
+  struct coding_stream *str = CODING_STREAM_DATA (stream);
+  struct coding_stream_state live;
+
+  if (!state->data)
+    return;
+  if (HAS_XCODESYSMETH_P (str->codesys, copy_coding_stream))
+    {
+      live = str->st;
+      str->st = *state;
+      MAYBE_XCODESYSMETH (str->codesys, finalize_coding_stream, (str));
+      str->st = live;
+    }
+  xfree (state->data);
+  state->data = 0;
+}
+
 /* Return a copy of the current state of a coding stream in STATE. */
 
 static void
@@ -2388,6 +2416,8 @@ coding_writer (Lstream *stream, const unsigned char *data, Bytecount size)
      handling; or tell mode, but we didn't see a condition that we handle
      specially.  We can't or don't want to back up the coding stream, so we
      buffer any data we weren't able to write out. */
+  if (tell_mode)
+    coding_stream_free_state (stream, &save_state);
   if (processed >= 0)
     Dynarr_delete_many (str->convert_to, 0, processed);
   if (Lstream_error_occurred_p (str->other_end) ||

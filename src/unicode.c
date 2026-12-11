@@ -3825,7 +3825,7 @@ DEFINE_DETECTOR_CATEGORY (utf_16, utf_16_little_endian_bom);
 
 struct ucs_4_detector
 {
-  int in_ucs_4_byte;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -3833,43 +3833,26 @@ ucs_4_detect (struct detection_state *st, const UExtbyte *src,
 	      Bytecount n)
 {
   struct ucs_4_detector *data = DETECTION_STATE_DATA (st, ucs_4);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-32",
+							     "UCS-4"}, 2, NULL);
 
-  while (n--)
-    {
-      UExtbyte c = *src++;
-      switch (data->in_ucs_4_byte)
-	{
-	case 0:
-	  if (c >= 128)
-	    {
-	      DET_RESULT (st, ucs_4) = DET_NEARLY_IMPOSSIBLE;
-	      return;
-	    }
-	  else
-	    data->in_ucs_4_byte++;
-	  break;
-	case 3:
-	  data->in_ucs_4_byte = 0;
-	  break;
-	default:
-	  data->in_ucs_4_byte++;
-	}
-    }
-
-  /* !!#### write this for real */
-  DET_RESULT (st, ucs_4) = DET_AS_LIKELY_AS_UNLIKELY;
+  if (conf >= 90)
+    DET_RESULT (st, ucs_4) = DET_QUITE_PROBABLE;
+  else if (conf >= 60)
+    DET_RESULT (st, ucs_4) = DET_SOMEWHAT_LIKELY;
+  else if (conf >= 30)
+    DET_RESULT (st, ucs_4) = DET_SLIGHTLY_LIKELY;
+  else if (conf >= 0)
+    DET_RESULT (st, ucs_4) = DET_AS_LIKELY_AS_UNLIKELY;
+  else
+    /* No match at all: ICU has no opinion. */
+    DET_RESULT (st, ucs_4) = DET_SOMEWHAT_UNLIKELY;
 }
 
 struct utf_16_detector
 {
-  unsigned int seen_ffff:1;
-  unsigned int seen_forward_bom:1;
-  unsigned int seen_rev_bom:1;
-  int byteno;
-  int prev_char;
-  int text, rev_text;
-  int sep, rev_sep;
-  int num_ascii;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -3877,239 +3860,97 @@ utf_16_detect (struct detection_state *st, const UExtbyte *src,
 	       Bytecount n)
 {
   struct utf_16_detector *data = DETECTION_STATE_DATA (st, utf_16);
-  
-  while (n--)
+  int best_idx = -1;
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-16BE", "UTF-16LE",
+				    "UTF-16"}, 3, &best_idx);
+
+  /* BOM pre-check stays ahead of ICU: a byte-order mark decides outright.
+     Without it ICU only ever answers "UTF-16", and the framework's
+     little/big split comes from the BOM categories here. */
+  if (data->smp.len >= 2)
     {
-      UExtbyte c = *src++;
-      int prevc = data->prev_char;
-      if (data->byteno == 1 && c == 0xFF && prevc == 0xFE)
-	data->seen_forward_bom = 1;
-      else if (data->byteno == 1 && c == 0xFE && prevc == 0xFF)
-	data->seen_rev_bom = 1;
+      unsigned char b0 = (unsigned char) data->smp.bytes[0];
+      unsigned char b1 = (unsigned char) data->smp.bytes[1];
 
-      if (data->byteno & 1)
+      if (b0 == 0xFE && b1 == 0xFF)
 	{
-	  if (c == 0xFF && prevc == 0xFF)
-	    data->seen_ffff = 1;
-	  if (prevc == 0
-	      && (c == '\r' || c == '\n'
-		  || (c >= 0x20 && c <= 0x7E)))
-	    data->text++;
-	  if (c == 0
-	      && (prevc == '\r' || prevc == '\n'
-		  || (prevc >= 0x20 && prevc <= 0x7E)))
-	    data->rev_text++;
-	  /* #### 0x2028 is LINE SEPARATOR and 0x2029 is PARAGRAPH SEPARATOR.
-	     I used to count these in text and rev_text but that is very bad,
-	     as 0x2028 is also space + left-paren in ASCII, which is extremely
-	     common.  So, what do we do with these? */
-	  if (prevc == 0x20 && (c == 0x28 || c == 0x29))
-	    data->sep++;
-	  if (c == 0x20 && (prevc == 0x28 || prevc == 0x29))
-	    data->rev_sep++;
+	  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
+	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
+	  return;
 	}
-
-      if ((c >= ' ' && c <= '~') || c == '\n' || c == '\r' || c == '\t' ||
-	  c == '\f' || c == '\v')
-	data->num_ascii++;
-      data->byteno++;
-      data->prev_char = c;
+      if (b0 == 0xFF && b1 == 0xFE)
+	{
+	  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
+	  DET_RESULT (st, utf_16_little_endian_bom) = DET_NEAR_CERTAINTY;
+	  return;
+	}
     }
 
-  {
-    int variance_indicates_big_endian =
-      (data->text >= 10
-       && (data->rev_text == 0
-	   || data->text / data->rev_text >= 10));
-    int variance_indicates_little_endian =
-      (data->rev_text >= 10
-       && (data->text == 0
-	   || data->rev_text / data->text >= 10));
+  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
 
-    if (data->seen_ffff)
-      SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-    else if (data->seen_forward_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_big_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_little_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  DET_RESULT (st, utf_16_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (data->seen_forward_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_big_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_little_endian)
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (data->seen_rev_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_little_endian)
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_big_endian)
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (variance_indicates_big_endian)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
-	DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
-      }
-    else if (variance_indicates_little_endian)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
-	DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
-      }
-    else
-      {
-	/* #### FUCKME!  There should really be an ASCII detector.  This
-	   would rule out the need to have this built-in here as
-	   well. --ben */
-	int pct_ascii = data->byteno ? (100 * data->num_ascii) / data->byteno
-		        : 100;
-
-	if (pct_ascii > 90)
-	  SET_DET_RESULTS (st, utf_16, DET_QUITE_IMPROBABLE);
-	else if (pct_ascii > 75)
-	  SET_DET_RESULTS (st, utf_16, DET_SOMEWHAT_UNLIKELY);
-	else
-	  SET_DET_RESULTS (st, utf_16, DET_AS_LIKELY_AS_UNLIKELY);
-      }
-  }
+  if (conf >= 0)
+    {
+      /* ICU answered BE or LE; pick the winner accordingly. */
+      if (best_idx == 0)
+	{
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
+	}
+      else if (best_idx == 1)
+	{
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
+	}
+      else
+	{
+	  /* Plain "UTF-16" (no endianness): both categories get a
+	     SOMEWHAT_LIKELY, and the framework resolves by priority. */
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
+	}
+    }
+  else
+    {
+      DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
+      DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
+    }
 }
 
 struct utf_8_detector
 {
-  int byteno;
-  int first_byte;
-  int second_byte;
-  int prev_byte;
-  int in_utf_8_byte;
-  int recent_utf_8_sequence;
-  int seen_bogus_utf8;
-  int seen_really_bogus_utf8;
-  int seen_2byte_sequence;
-  int seen_longer_sequence;
-  int seen_iso2022_esc;
-  int seen_iso_shift;
-  unsigned int seen_utf_bom:1;
+  struct icu_detect_sample smp;
 };
 
 static void
 utf_8_detect (struct detection_state *st, const UExtbyte *src,
- 	      Bytecount n)
+		      Bytecount n)
 {
   struct utf_8_detector *data = DETECTION_STATE_DATA (st, utf_8);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-8"}, 1, NULL);
 
-  while (n--)
+  /* BOM fast path: if we have at least 3 bytes and see EF BB BF, it is UTF-8 BOM. */
+  if (data->smp.len >= 3 &&
+	  (unsigned char) data->smp.bytes[0] == 0xEF &&
+	  (unsigned char) data->smp.bytes[1] == 0xBB &&
+	  (unsigned char) data->smp.bytes[2] == 0xBF)
     {
-      UExtbyte c = *src++;
-      switch (data->byteno)
-	{
-	case 0:
-	  data->first_byte = c;
-	  break;
-	case 1:
-	  data->second_byte = c;
-	  break;
-	case 2:
-	  if (data->first_byte == 0xef &&
-	      data->second_byte == 0xbb &&
-	      c == 0xbf)
-	    data->seen_utf_bom = 1;
-	  break;
-	}
-
-      switch (data->in_utf_8_byte)
-	{
-	case 0:
-	  if (data->prev_byte == ISO_CODE_ESC && c >= 0x28 && c <= 0x2F)
-	    data->seen_iso2022_esc++;
-	  else if (c == ISO_CODE_SI || c == ISO_CODE_SO)
-	    data->seen_iso_shift++;
-	  else if (c >= 0xfc)
-	    data->in_utf_8_byte = 5;
-	  else if (c >= 0xf8)
-	    data->in_utf_8_byte = 4;
-	  else if (c >= 0xf0)
-	    data->in_utf_8_byte = 3;
-	  else if (c >= 0xe0)
-	    data->in_utf_8_byte = 2;
-	  else if (c >= 0xc0)
-	    data->in_utf_8_byte = 1;
-	  else if (c >= 0x80)
-	    data->seen_bogus_utf8++;
-	  if (data->in_utf_8_byte > 0)
-	    data->recent_utf_8_sequence = data->in_utf_8_byte;
-	  break;
-	default:
-	  if ((c & 0xc0) != 0x80)
-	    data->seen_really_bogus_utf8++;
-	  else
-	    {
-	      data->in_utf_8_byte--;
-	      if (data->in_utf_8_byte == 0)
-		{
-		  if (data->recent_utf_8_sequence == 1)
-		    data->seen_2byte_sequence++;
-		  else
-		    {
-		      assert (data->recent_utf_8_sequence >= 2);
-		      data->seen_longer_sequence++;
-		    }
-		}
-	    }
-	}
-
-      data->byteno++;
-      data->prev_byte = c;
+      DET_RESULT (st, utf_8_bom) = DET_NEAR_CERTAINTY;
+      DET_RESULT (st, utf_8) = DET_NEARLY_IMPOSSIBLE;
+      return;
     }
 
-  /* either BOM or no BOM, but not both */
   SET_DET_RESULTS (st, utf_8, DET_NEARLY_IMPOSSIBLE);
 
-
-  if (data->seen_utf_bom)
-    DET_RESULT (st, utf_8_bom) = DET_NEAR_CERTAINTY;
+  if (conf >= 60)
+    DET_RESULT (st, utf_8) = DET_NEAR_CERTAINTY;
+  else if (conf >= 30)
+    DET_RESULT (st, utf_8) = DET_QUITE_PROBABLE;
+  else if (conf >= 0)
+    DET_RESULT (st, utf_8) = DET_SOMEWHAT_LIKELY;
   else
-    {
-      if (data->seen_really_bogus_utf8 ||
-	  data->seen_bogus_utf8 >= 2)
-	; /* bogus */
-      else if (data->seen_bogus_utf8)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else if ((data->seen_longer_sequence >= 5 ||
-		data->seen_2byte_sequence >= 10) &&
-	       (!(data->seen_iso2022_esc + data->seen_iso_shift) ||
-		(data->seen_longer_sequence * 2 + data->seen_2byte_sequence) /
-		(data->seen_iso2022_esc + data->seen_iso_shift) >= 10))
-	/* heuristics, heuristics, we love heuristics */
-	DET_RESULT (st, utf_8) = DET_QUITE_PROBABLE;
-      else if (data->seen_iso2022_esc ||
-	       data->seen_iso_shift >= 3)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else if (data->seen_longer_sequence ||
-	       data->seen_2byte_sequence)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_LIKELY;
-      else if (data->seen_iso_shift)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else
-	DET_RESULT (st, utf_8) = DET_AS_LIKELY_AS_UNLIKELY;
-    }
+    DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
 }
 
 static void

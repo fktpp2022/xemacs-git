@@ -2024,13 +2024,7 @@ With prefix arg (noninteractively: 2nd arg), load the file after compiling."
       (setq input-buffer (get-buffer-create " *Compiler Input*"))
       (set-buffer input-buffer)
       (erase-buffer)
-      (let ((codesys (find-coding-system-magic-cookie-in-file filename)))
-	(when codesys
-	  (setq codesys (find-coding-system (intern codesys))))
-	(if (and codesys (eq 'iso2022 (coding-system-type codesys)))
-	    (let ((coding-system-for-read 'iso-2022-8bit-preserve))
-	      (insert-file-contents filename))
-	  (insert-file-contents filename)))
+      (insert-file-contents filename)
       ;; Run hooks including the uncompression hook.
       ;; If they change the file name, then change it for the output also.
       (let ((buffer-file-name filename)

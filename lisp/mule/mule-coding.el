@@ -148,20 +148,6 @@ The allowable range of REGISTER is 0 through 3."
 (define-coding-system-alias 'iso-2022-7 'iso-2022-7bit)
 
 (make-coding-system
- 'iso-2022-8bit-preserve 'iso2022
- "ISO 2022 8-bit, ISO-2022-preserving"
- '(charset-g0 ascii
-   charset-g1 latin-iso8859-1
-   short t
-   iso2022-preserve t
-   mnemonic "ISO8-Preserve"
-   documentation "ISO-2022-based 8-bit encoding with I/O preservation.
-This uses private Unicode characters, as necessary, to preserve the particular
-ISO-2022 charset upon output.  This will make such characters unusable
-in normal editing."
-   ))
-
-(make-coding-system
  'iso-2022-8 'iso2022
  "ISO-2022 8-bit"
  '(charset-g0 ascii

@@ -151,21 +151,21 @@ iso-latin-with-esc-unix-1"))
        "checking query-coding-region doesn't signal text-conversion-error")
       (delete-region (point-min) (point-max))
       (insert latin-1-chars-string)
+      ;; Under the ICU backend the five undefined CP1252 bytes (0x81,
+      ;; 0x8D, 0x8F, 0x90, 0x9D) decode to their C1 control characters
+      ;; U+0081, U+008D, U+008F, U+0090, U+009D rather than to an invalid
+      ;; sequence, so re-encoding the decoded buffer succeeds instead of
+      ;; reporting the old invalid-sequence ranges.
       (decode-coding-region (point-min) (point-max) 'windows-1252-unix)
       (goto-char (point-max)) ;; #'decode-coding-region just messed up point.
       (multiple-value-bind (query-coding-succeeded query-coding-table)
           (query-coding-region (point-min) (point-max) 'windows-1252-unix)
         (Assert
-         (null query-coding-succeeded)
-         "check query-coding-region fails, windows-1252, invalid-sequences")
+         (eq t query-coding-succeeded)
+         "check query-coding-region succeeds, windows-1252, ICU-semantics")
         (Assert
-         (equal query-coding-table
-                #s(range-table type start-closed-end-open
-                               data ((130 131) invalid-sequence
-                                     (142 143) invalid-sequence
-                                     (144 146) invalid-sequence
-                                     (158 159) invalid-sequence)))
-         "check query-coding-region fails, windows-1252, invalid-sequences"))
+         (null query-coding-table)
+         "check query-coding-region table is nil, windows-1252, ICU-semantics"))
       (multiple-value-bind (query-coding-succeeded query-coding-table)
           (query-coding-region (point-min) (point-max) 'windows-1252-unix
 			       (current-buffer) t)
@@ -191,16 +191,12 @@ iso-latin-with-esc-unix-1"))
           (query-coding-region (point-min) (point-max) 'windows-1252-unix)
         (Assert
          (null query-coding-succeeded)
-         "check query-coding-region fails, U+0080, invalid-sequence, cp1252")
+         "check query-coding-region fails, U+0080, windows-1252, ICU-semantics")
         (Assert
          (equal query-coding-table
                 #s(range-table type start-closed-end-open
-                               data ((130 131) invalid-sequence
-                                     (142 143) invalid-sequence
-                                     (144 146) invalid-sequence
-                                     (158 159) invalid-sequence
-                                     (257 258) unencodable)))
-         "check query-coding-region fails, U+0080, invalid-sequence, cp1252"))
+                               data ((257 258) unencodable)))
+         "check query-coding-region fails, U+0080, windows-1252, ICU-semantics"))
       ;; Try a similar approach with koi8-o, the koi8 variant with
       ;; support for Old Church Slavonic.
       (delete-region (point-min) (point-max))
@@ -427,11 +423,16 @@ iso-latin-with-esc-unix-1"))
                                                  '(utf-8)))
               "check #'check-coding-systems-region gives nil if encoding works")
       (Assert
+       ;; Under the ICU backend, the five undefined CP1252 bytes
+       ;; (0x81, 0x8D, 0x8F, 0x90, 0x9D) round-trip to their C1 control
+       ;; characters, so U+0081, U+008D, U+008F, U+0090, U+009D are
+       ;; encodable: they are absent from the windows-1252 list (which
+       ;; used to treat them as holes).
        (equal '((iso-8859-1 257 258 259 260 261 262 263)
-                (windows-1252 129 130 131 132 133 134 135 136
-                              137 138 139 140 141 142 143 144
-                              145 146 147 148 149 150 151 152
-                              153 154 155 156 157 158 159 160))
+                (windows-1252 129 131 132 133 134 135 136
+                              137 138 139 140 141 143
+                              146 147 148 149 150 151 152
+                              153 154 155 156 157 159 160))
               (sort
                (check-coding-systems-region (point-min) (point-max)
                                             '(utf-8 iso-8859-1
@@ -444,10 +445,10 @@ iso-latin-with-esc-unix-1"))
       ;; string:
       (Assert
        (equal '((iso-8859-1 256 257 258 259 260 261 262)
-                (windows-1252 128 129 130 131 132 133 134 135
-                              136 137 138 139 140 141 142 143
-                              144 145 146 147 148 149 150 151
-                              152 153 154 155 156 157 158 159))
+                (windows-1252 128 130 131 132 133 134 135
+                              136 137 138 139 140 142 145
+                              146 147 148 149 150 151 152
+                              153 154 155 156 158 159))
               (sort
                (check-coding-systems-region (buffer-string) nil
                                             '(utf-8 iso-8859-1
