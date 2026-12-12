@@ -3255,6 +3255,21 @@ encode_unicode_to_dynarr (int code, struct coding_stream *str,
     case UNICODE_UTF_32:
       /* We generate and accept incorrect sequences here, which is okay,
 	 in the interest of preservation of the user's data.  */
+      if (code > UNICODE_OFFICIAL_MAX && !allow_private)
+	{
+	  /* Ticket 211: under UNICODE_INTERNAL, ichars are Unicode codepoints,
+	     so a private-charset pseudo-codepoint (>= 0x800000) or a value
+	     beyond the official range reaches this branch directly instead of
+	     being -1.  Such a codepoint has no official UTF-32/UCS-4
+	     representation, so report it as unencodable and write the
+	     replacement character, matching the UTF-16 branch above.  Under
+	     the old Mule representation, code is already -1 or a valid
+	     official codepoint, so this is a no-op there.  */
+	  handle_encoding_error_before_output (str, src, dst, 1,
+					       CODING_UNENCODABLE);
+	  err = -1;
+	  code = CANT_CONVERT_CHAR_WHEN_ENCODING_UNICODE;
+	}
       if (little_endian)
 	{
 	  Dynarr_add (dst, (unsigned char) (code & 255));
@@ -3537,8 +3552,14 @@ unicode_decode (struct coding_stream *str, const UExtbyte *src,
 		     way recent standards do. */
 		  if (UNICODE_UCS_4 == type &&
 		      valid_unicode_codepoint_p (ch,
-						 UNICODE_ALLOW_PRIVATE))
+						 UNICODE_ALLOW_PRIVATE)
+		      && valid_ichar_p (ch))
 		    {
+		      /* Ticket 211: under UNICODE_INTERNAL, an ichar must be a
+			 representable value (< CHAR_CODE_LIMIT) as well as a
+			 Unicode codepoint; otherwise non_ascii_set_itext_ichar()
+			 trips its ASSERT_VALID_ICHAR.  Under the old Mule
+			 representation valid_ichar_p is a no-op for these codes.  */
 		      decode_unicode_to_dynarr_0 (ch, dst,
 						  data, ignore_bom);
                       data->characters_seen++;

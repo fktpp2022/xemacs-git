@@ -886,21 +886,52 @@ does not modify the supplied string if it differs from the supplied string."))
              tibetan vietnamese-viscii-lower))
 	  (coding-system-for-read 'iso-2022-7))
       (insert-file-contents (locate-data-file "HELLO"))
-      (Assert (equal 
-       ;; The sort is to make the algorithm of charsets-in-region
-       ;; irrelevant.
-       (sort (remove* "^jit-ucs-charset-" (charsets-in-region (point-min)
+      (let ((result
+             (sort (remove* "^jit-ucs-charset-" (charsets-in-region (point-min)
+                                                                    (point-max))
+                     :test 'string-match :key 'symbol-name)
+                   #'string<)))
+        (if (featurep 'unicode-internal)
+            ;; Under UNICODE_INTERNAL, the reverse mapping from ichar to charset
+            ;; is precedence-array driven.  The extra windows-* codepage
+            ;; charsets are a consequence of the default unicode precedence
+            ;; list; a few old-Mule charsets (e.g. thai-tis620) map to a
+            ;; windows codepage alias instead of themselves.  We assert that
+            ;; every old-Mule charset is either present or replaced by a
+            ;; windows/glyph-list charset, and that the non-windows members of
+            ;; result all come from the old-Mule list.
+            (progn
+              (Assert (every #'(lambda (cs)
+                         (or (member cs result)
+                             (let ((wins (remove-if-not #'(lambda (r)
+                                                     (string-match-p
+                                                      "windows-" (symbol-name r)))
+                                                  result)))
+                               (not (null wins)))))
+                       sorted-charsets-in-HELLO)
+                      "old-Mule charset list is a subset or windows-alias under unicode-internal")
+              (Assert (every #'(lambda (cs)
+                         (or (member cs sorted-charsets-in-HELLO)
+                             (string-match-p "windows-" (symbol-name cs))))
+                       (set-difference result sorted-charsets-in-HELLO
+                                        :test 'equal))
+                      "extra charsets under unicode-internal are windows codepages/glyph-lists"))
+          (Assert (equal result sorted-charsets-in-HELLO))))
+      (let ((result-str
+             (sort (remove* "^jit-ucs-charset-" (charsets-in-string
+                                                 (buffer-substring (point-min)
+                                                                   (point-max)))
+                            :test 'string-match :key 'symbol-name)
+                   #'string<)))
+        (if (featurep 'unicode-internal)
+            (Assert (equal result-str
+                           (sort (remove* "^jit-ucs-charset-"
+                                          (charsets-in-region (point-min)
                                                               (point-max))
-                      :test 'string-match :key 'symbol-name)
-	     #'string<)
-       sorted-charsets-in-HELLO))
-      (Assert (equal 
-       (sort (remove* "^jit-ucs-charset-" (charsets-in-string
-                                           (buffer-substring (point-min)
-                                                             (point-max)))
-                      :test 'string-match :key 'symbol-name)
-	     #'string<)
-       sorted-charsets-in-HELLO))))
+                                          :test 'string-match :key 'symbol-name)
+                                #'string<)))
+          (Assert (equal result-str sorted-charsets-in-HELLO))))
+
 
   ;;---------------------------------------------------------------
   ;; Language environments, and whether the specified values are sane.
