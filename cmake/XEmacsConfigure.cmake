@@ -388,9 +388,16 @@ endif()
 
 # --- MULE ---
 if(XEMACS_WITH_MULE)
-  # Configure does NOT set UNICODE_INTERNAL - it uses old Mule representation
-  # set(UNICODE_INTERNAL 1)  -- intentionally NOT set to match configure
   message(STATUS "MULE (multilingual extension) support: enabled")
+endif()
+
+# --- Internal text representation ---
+if(XEMACS_WITH_UNICODE_INTERNAL)
+  # UTF-8 as the internal text format (ADR 0006).
+  set(UNICODE_INTERNAL 1)
+  message(STATUS "Internal representation: unicode-internal (UTF-8)")
+else()
+  message(STATUS "Internal representation: old-Mule")
 endif()
 
 # --- Modules / dlopen ---

@@ -259,7 +259,7 @@
 /* #undef HAVE_CDE */
 /* #undef HAVE_DRAGNDROP */
 #cmakedefine HAVE_WMCOMMAND 1
-/* #undef UNICODE_INTERNAL */
+#cmakedefine UNICODE_INTERNAL 1
 #cmakedefine USE_XFONTSET 1
 
 /* Menubar/scrollbar/toolbar/widget toolkit */
