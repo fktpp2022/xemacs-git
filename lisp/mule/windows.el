@@ -22,8 +22,9 @@
 ;; 02111-1307, USA.
 
 ;; There's a file in GNU Emacs called international/codepage.el, but it
-;; has nothing to do with this file.  It uses CCL for conversion, which
-;; we don't need.  It's too annoying to put all the charsets for the
+;; has nothing to do with this file.  Its conversions are handled by the
+;; coding-system layer, which we don't need.  It's too annoying to put
+;; all the charsets for the
 ;; various code pages in individual language-specific files, and at some
 ;; point soon most of the info in those language files won't be necessary
 ;; because it will be derived from Unicode tables.

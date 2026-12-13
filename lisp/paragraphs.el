@@ -154,9 +154,7 @@ regexp describing the end of a sentence, when the value of the variable
 (put 'sentence-end-without-period 'safe-local-variable 'booleanp)
 
 (defcustom sentence-end-without-space
-    (if (featurep 'unicode-internal)
-	(decode-coding-string "\343\200\202\357\274\216\357\274\237\357\274\201" 'utf-8)
-      (decode-coding-string "\033$B!#!%!)!*\033$A!##.#?#!\033$(0!$!%!)!*\033$(G!$!%!)!*\033(B" 'iso-2022-7bit))
+    (decode-coding-string "\343\200\202\357\274\216\357\274\237\357\274\201" 'utf-8)
   "String of characters that end sentence without following spaces.
 
 This value is used by the function `sentence-end' to construct the

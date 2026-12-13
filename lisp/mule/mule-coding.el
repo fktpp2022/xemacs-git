@@ -72,14 +72,6 @@
   "Return the 'no-iso6429 property of CODING-SYSTEM."
   (coding-system-property coding-system 'no-iso6429))
 
-(defun coding-system-ccl-encode (coding-system)
-  "Return the CCL 'encode property of CODING-SYSTEM."
-  (coding-system-property coding-system 'encode))
-
-(defun coding-system-ccl-decode (coding-system)
-  "Return the CCL 'decode property of CODING-SYSTEM."
-  (coding-system-property coding-system 'decode))
-
 (defun coding-system-iso2022-charset (coding-system register)
 "Return the charset initially designated to REGISTER in CODING-SYSTEM.
 The allowable range of REGISTER is 0 through 3."
@@ -179,33 +171,6 @@ The allowable range of REGISTER is 0 through 3."
    documentation "ISO-2022 coding system using Locking-Shift for 96-charset."
    ))
 
-
-;; This is used by people writing CCL programs, but is called at runtime.
-(defun define-translation-hash-table (symbol table)
-  "Define SYMBOL as the name of the hash translation TABLE for use in CCL.
-
-Analogous to `define-translation-table', but updates
-`translation-hash-table-vector' and the table is for use in the CCL
-`lookup-integer' and `lookup-character' functions."
-  (check-argument-type #'symbolp symbol)
-  (check-argument-type #'hash-table-p table)
-  (let ((len (length translation-hash-table-vector))
-	(id 0)
-	done)
-    (put symbol 'translation-hash-table table)
-    (while (not done)
-      (if (>= id len)
-	  (setq translation-hash-table-vector
-		(vconcat translation-hash-table-vector [nil])))
-      (let ((slot (aref translation-hash-table-vector id)))
-	(if (or (not slot)
-		(eq (car slot) symbol))
-	    (progn
-	      (aset translation-hash-table-vector id (cons symbol table))
-	      (setq done t))
-	  (setq id (1+ id)))))
-    (put symbol 'translation-hash-table-id id)
-    id))
 
 ;; Ideally this would be in latin.el, but code-init.el uses it.
 (make-coding-system

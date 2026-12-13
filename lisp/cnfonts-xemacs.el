@@ -395,8 +395,9 @@ maps to its selected window."
              (not (specifier-tag-jit-charset-p charset))))
     'specifier-tag-two-dimensional-p))
 
-;; `specifier-tag-jit-charset-p' is compiled out under UNICODE_INTERNAL,
-;; where no JIT charset exists; a tag that never matches is then honest.
+;; `specifier-tag-jit-charset-p' is compiled out, because the retired
+;; old-Mule representation was the only thing that needed JIT charsets; a
+;; tag that never matches is then honest.
 (define-specifier-tag 'cnfonts-jit-charset nil
   (if (fboundp 'specifier-tag-jit-charset-p)
       'specifier-tag-jit-charset-p

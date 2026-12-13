@@ -29,7 +29,7 @@
 
 ;;; Code:
 
-(eval-when-compile (progn (require 'ccl) (require 'china-util)))
+(eval-when-compile (require 'china-util))
 
 ;; Syntax of Chinese characters.
 (loop for row in '(33 34 41)
@@ -37,10 +37,7 @@
 
 ;; Setup auto-fill-chars for charsets that should invoke auto-filling.
 ;; SPACE and NEWLINE are already set.
-(loop for l in `(chinese-gb2312
-		 ,@(if (find-charset 'chinese-big5-1)
-		       '(chinese-big5-1 chinese-big5-2)
-		     '(chinese-big5)))
+(loop for l in '(chinese-gb2312 chinese-big5)
       do (put-char-table l t auto-fill-chars))
 
 ;; CNS11643 Plane3 thru Plane7
@@ -112,8 +109,7 @@
 	  chinese-cns11643-4 chinese-cns11643-5 chinese-cns11643-6
 	  chinese-cns11643-7))
 (define-charset-tag 'chinese-big5/list
-  :list (if (featurep 'unicode-internal) '(chinese-big5)
-	  '(chinese-big5-1 chinese-big5-2)))
+  :list '(chinese-big5))
 
 (define-charset-tag 'chinese-gb/list :list '(chinese-gb2312 chinese-sisheng))
 
@@ -277,10 +273,9 @@ Uses the GB2312 character set."))
 ;; (make-coding-system
 ;;  'chinese-big5 3 ?B "BIG5 8-bit encoding for Chinese (MIME:CN-BIG5)"
 ;;  nil
-;;  '((safe-charsets ascii chinese-big5-1 chinese-big5-2)
+;;  '((safe-charsets ascii chinese-big5)
 ;;    (mime-charset . cn-big5)
-;;    (charset-origin-alist (chinese-big5-1  "BIG5" encode-big5-char)
-;;                          (chinese-big5-2  "BIG5" encode-big5-char))))
+;;    (charset-origin-alist (chinese-big5  "BIG5" encode-big5-char))))
 
 (make-coding-system
  'big5 'big5
@@ -301,30 +296,6 @@ of a Chinese character\"."))
 ;; (define-coding-system-alias 'cn-big5 'chinese-big5)
 
 (define-coding-system-alias 'cn-big5 'big5)
-
-;; Need to use `compiled-when' because otherwise we will get an error when
-;; compiling this file under Unicode-internal because (charset-id
-;; 'chinese-big5-2) gets evaluated at compile time and fails.
-(compiled-when (find-charset 'chinese-big5-1)
-  ;; Big5 font requires special encoding.  But under Unicode-internal we
-  ;; have one single charset `chinese-big5', with no special encoding
-  ;; needed.
-  (define-ccl-program ccl-encode-big5-font
-    `(0
-      ;; In:  R0:chinese-big5-1 or chinese-big5-2
-      ;;      R1:position code 1
-      ;;      R2:position code 2
-      ;; Out: R1:font code point 1
-      ;;      R2:font code point 2
-      ((r2 = ((((r1 - #x21) * 94) + r2) - #x21))
-       (if (r0 == ,(charset-id 'chinese-big5-2)) (r2 += 6280))
-       (r1 = ((r2 / 157) + #xA1))
-       (r2 %= 157)
-       (if (r2 < #x3F) (r2 += #x40) (r2 += #x62))))
-    "CCL program to encode a Big5 code to code point of Big5 font.")
-
-  (set-charset-ccl-program 'chinese-big5-1 'ccl-encode-big5-font)
-  (set-charset-ccl-program 'chinese-big5-2 'ccl-encode-big5-font))
 
 (set-language-info-alist
  "Chinese-BIG5" `((charset chinese-big5-env/list)
