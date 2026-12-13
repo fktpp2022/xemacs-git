@@ -270,16 +270,13 @@ Each element is a list of a charset, a designator, and maybe a doc string.")
 ;;; Setting word boundary.
 
 (setq word-combining-categories
-      ;; XEmacs; we should change to defining scripts, as does GNU, once
-      ;; unicode-internal is the default, and placing word boundaries
-      ;; between different scripts, not different charsets, by default.
-      ;; Then we can remove the jit-ucs-charset-0 entry above and all the
-      ;; entries containing ?J in this list.
+      ;; XEmacs; we should change to defining scripts, as does GNU, and
+      ;; placing word boundaries between different scripts, not different
+      ;; charsets, by default.
       ;;
-      ;; These entries are a bit heuristic, working on the assumption that
-      ;; characters that will be just-in-time-allocated will not be East
-      ;; Asian in XEmacs, and there's also no mechanism to apply the ?J
-      ;; category to further newly-created JIT categories.
+      ;; The ?J entries are inert: ?J was the category of the
+      ;; just-in-time charsets, which are gone with the old-Mule
+      ;; representation (#217), so nothing defines it any more.
       '((?l . ?l) (?J . ?l) (?l . ?J) (?J . ?y) (?y . ?J) (?J . ?b) (?b . ?J)
         (?J . ?g) (?J . ?w) (?w . ?J)))
 

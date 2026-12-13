@@ -1431,10 +1431,11 @@ French, and Finnish languages in addition.\"")
 ;;     mule-unicode-0100-24ff
 
 ;; built-in.  This is hack--and an incomplete hack at that--against the
-;; spirit and the letter of standard ISO 2022 character sets.  Instead of
-;; this, we have the jit-ucs-charset-N Mule character sets, created in
-;; unicode.c on encountering a Unicode code point that we don't recognise,
-;; and saved in ISO 2022 coding systems using the UTF-8 escape described in
-;; ISO-IR 196.
+;; spirit and the letter of standard ISO 2022 character sets.  Under
+;; unicode-internal (spec #208) no such charsets are needed on either
+;; side: every codepoint is a character natively, and unfamiliar
+;; codepoints in ISO 2022 files travel as the UTF-8 escape described in
+;; ISO-IR 196.  The just-in-time charsets the old-Mule representation
+;; created for this purpose are gone (#217).
 
 ;;; mule-charset.el ends here
