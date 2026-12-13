@@ -435,7 +435,7 @@ valid_coding_system_type_p (Lisp_Object type)
 DEFUN ("valid-coding-system-type-p", Fvalid_coding_system_type_p, 1, 1, 0, /*
 Given a CODING-SYSTEM-TYPE, return non-nil if it is valid.
 Valid types depend on how XEmacs was compiled but may include
-`undecided', `chain', `integer', `ccl', `iso2022', `big5', `shift-jis',
+`undecided', `chain', `integer', `iso2022', `big5', `shift-jis',
 `utf-16', `ucs-4', `utf-8', etc.
 */
        (coding_system_type))
@@ -1281,10 +1281,6 @@ nil or `undecided'
      always map to the same octet on disk.
 `big5'
      Big5 (the encoding commonly used for Mandarin Chinese in Taiwan).
-`ccl'
-     The conversion is performed using a user-written pseudo-code
-     program.  CCL (Code Conversion Language) is the name of this
-     pseudo-code.  Not available when (featurep 'unicode-internal).
 `gzip'
      GZIP compression format.
 `internal'
@@ -1366,8 +1362,8 @@ The following properties can be used to specify characters and/or character
 sets that are "safely" handled by the coding system, i.e. can be encoded
 and decoded properly without data loss.  It is rarely necessary to specify
 this, as almost all coding systems know by themselves which characters can
-be encoded.  The main exceptions currently are when `post-read-conversion'
-and `pre-write-conversion' are specified, and in CCL coding systems.
+be encoded.  The main exception currently is when `post-read-conversion'
+and `pre-write-conversion' are specified.
 Note that most GNU Emacs coding systems specify a `safe-charsets', whereas
 few XEmacs coding systems do; this is a feature.
 
@@ -1390,17 +1386,17 @@ ignored:
 `translation-table-for-decode'
      The value is a translation table to be applied on decoding.  See
      the function `make-translation-table' for the format of translation
-     table.  This is not applicable to CCL-based coding systems.
+     table.  (Accepted for compatibility; currently ignored.)
 
 `translation-table-for-encode'
-     The value is a translation table to be applied on encoding.  This is
-     not applicable to CCL-based coding systems.
+     The value is a translation table to be applied on encoding.
+     (Accepted for compatibility; currently ignored.)
 
 `mime-charset'
      The value is a symbol of which name is `MIME-charset' parameter of
      the coding system.
 
-`valid-codes' (meaningful only for a coding system based on CCL)
+`valid-codes' (accepted for compatibility; currently ignored)
      The value is a list to indicate valid byte ranges of the encoded
      file.  Each element of the list is an integer or a cons of integer.
      In the former case, the integer value is a valid byte code.  In the
@@ -1525,16 +1521,6 @@ The following additional properties are recognized if TYPE is
 `encode-failure-octet'
      An integer between 0 and 255 to write in place of XEmacs characters
      that cannot be encoded, defaulting to the code for tilde `~'.
-
-The following additional properties are recognized (and required)
-if TYPE is `ccl':
-
-`decode'
-     CCL program used for decoding (converting to internal format).
-
-`encode'
-     CCL program used for encoding (converting to external format).
-
 
 The following additional properties are recognized if TYPE is `chain':
 
@@ -2049,6 +2035,34 @@ DECLARE_LSTREAM_IMPLEMENTATION (coding);
 
 static void coding_finalizer (Lstream *stream);
 
+/* Free a copy of a coding stream's state previously stored in STATE by
+   coding_stream_get_state().  coding_stream_set_state() transfers
+   ownership of the copy to the stream, but coding_writer() may reach its
+   normal-mode fall-through without ever calling it; the copy has to be
+   released there or it (and any resource copy_coding_stream() duplicated
+   into it) leaks.  Only a type that implements copy_coding_stream()
+   duplicated resources; for every other type the copy's sub-objects are
+   aliases of the live stream and must be left alone. */
+
+static void
+coding_stream_free_state (Lstream *stream, struct coding_stream_state *state)
+{
+  struct coding_stream *str = CODING_STREAM_DATA (stream);
+  struct coding_stream_state live;
+
+  if (!state->data)
+    return;
+  if (HAS_XCODESYSMETH_P (str->codesys, copy_coding_stream))
+    {
+      live = str->st;
+      str->st = *state;
+      MAYBE_XCODESYSMETH (str->codesys, finalize_coding_stream, (str));
+      str->st = live;
+    }
+  xfree (state->data);
+  state->data = 0;
+}
+
 /* Return a copy of the current state of a coding stream in STATE. */
 
 static void
@@ -2388,6 +2402,8 @@ coding_writer (Lstream *stream, const unsigned char *data, Bytecount size)
      handling; or tell mode, but we didn't see a condition that we handle
      specially.  We can't or don't want to back up the coding stream, so we
      buffer any data we weren't able to write out. */
+  if (tell_mode)
+    coding_stream_free_state (stream, &save_state);
   if (processed >= 0)
     Dynarr_delete_many (str->convert_to, 0, processed);
   if (Lstream_error_occurred_p (str->other_end) ||
@@ -6030,8 +6046,8 @@ static Bytecount
 gzip_decode (struct coding_stream *str, const UExtbyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
-  /* @@#### Need to figure out how to properly deal with errors
-     here. */
+  /* A zlib error is reported by returning LSTREAM_ERROR below, which the
+     coding-stream machinery turns into a decode/encode error. */
 
   struct gzip_coding_stream *data = CODING_STREAM_TYPE_DATA (str, gzip);
   int zerr;
@@ -6099,8 +6115,8 @@ static Bytecount
 gzip_encode (struct coding_stream *str, const UExtbyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
-  /* @@#### Need to figure out how to properly deal with errors
-     here. */
+  /* A zlib error is reported by returning LSTREAM_ERROR below, which the
+     coding-stream machinery turns into a decode/encode error. */
 
   struct gzip_coding_stream *data = CODING_STREAM_TYPE_DATA (str, gzip);
   int zerr;

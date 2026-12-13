@@ -277,7 +277,6 @@ enum coding_system_variant
   mswindows_multibyte_to_unicode_coding_system,
   mswindows_multibyte_coding_system,
   iso2022_coding_system,
-  ccl_coding_system,
   shift_jis_coding_system,
   big5_coding_system,
   unicode_coding_system,
@@ -720,6 +719,12 @@ initialize_coding_system_type (struct coding_system_methods **dest,
 
 #define MAX_BYTES_PROCESSED_FOR_DETECTION 65536
 
+struct icu_detect_sample
+{
+  char bytes[8192];
+  int len;
+};
+
 struct detection_state
 {
   NORMAL_LISP_OBJECT_HEADER header;
@@ -846,6 +851,17 @@ extern detector_dynarr *all_coding_detectors;
 
 extern int coding_detector_count;
 extern int coding_detector_category_count;
+
+/* Run ICU detection over the accumulated sample and return the confidence
+   ICU assigns to a charset whose ICU name contains one of the NAME_COUNT
+   substrings in NAMES, or -1 if ICU did not consider it.  Bytes accumulate
+   into *SMP up to the sample cap; repeated calls re-run detection over the
+   whole sample.  If BEST_INDEX is non-NULL it receives the index of the
+   name that produced the best confidence, or -1 if none matched. */
+extern int icu_detect_confidence (struct icu_detect_sample *smp,
+                                  const unsigned char *src, Bytecount n,
+                                  const char *const *names, int name_count,
+                                  int *best_index);
 
 #define DEFINE_DETECTOR_CATEGORY(detector, cat) \
 int detector_category_##cat
@@ -1207,7 +1223,6 @@ DECLARE_CODING_SYSTEM_TYPE (internal);
 
 DECLARE_CODING_SYSTEM_TYPE (multibyte);
 DECLARE_CODING_SYSTEM_TYPE (iso2022);
-DECLARE_CODING_SYSTEM_TYPE (ccl);
 DECLARE_CODING_SYSTEM_TYPE (shift_jis);
 DECLARE_CODING_SYSTEM_TYPE (big5);
 

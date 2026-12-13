@@ -36,17 +36,20 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 #include "elhash.h"
 #include "extents.h"
 #include "file-coding.h"
-#include "mule-ccl.h"
 #include "rangetab.h"
 #include "buffer.h"
 #include "extents.h"
 #include "unicode.h"
 
-#if defined (ENABLE_COMPOSITE_CHARS) && defined (UNICODE_INTERNAL)
-#error "No prayer of getting these two working in its current shape"
-#endif
+/* ICU is the multibyte coding-system backend (#207).  Coding systems for
+   which ICU ships no converter fall back to the legacy charset-table
+   implementation below. */
+#include <unicode/ucnv.h>
+#include <unicode/ucsdet.h>
+#include <unicode/utf16.h>
 
-Lisp_Object Qshift_jis, Qbig5, Qccl, Qmultibyte;
+
+Lisp_Object Qshift_jis, Qbig5, Qmultibyte;
 Lisp_Object Qcharset_g0, Qcharset_g1, Qcharset_g2, Qcharset_g3;
 Lisp_Object Qforce_g0_on_output, Qforce_g1_on_output;
 Lisp_Object Qforce_g2_on_output, Qforce_g3_on_output;
@@ -89,6 +92,8 @@ struct multibyte_coding_system
 
 struct multibyte_coding_stream
 {
+  /* ICU converter. NULL if legacy fallback is used. */
+  UConverter *cnv;
   /* Number of characters seen when decoding. */
   Charcount characters_seen;
   /* CH holds a partially built-up character, or -1 for none.
@@ -108,12 +113,75 @@ static const struct memory_description multibyte_coding_stream_description[] = {
 
 DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (multibyte);
 
+/* State snapshots for tell-mode error recovery (coding_stream_get_state)
+   memcpy the stream data block, which would alias the live UConverter.
+   Give the snapshot its own converter via ucnv_safeClone so the live
+   one can be closed independently.  get_state() already memcpy()s; this
+   only has to fix up the resource. */
+
+static void
+multibyte_copy_coding_stream (void *dst, void *src)
+{
+  struct multibyte_coding_stream *d = dst;
+  struct multibyte_coding_stream *s = src;
+  d->cnv = NULL;
+  if (s->cnv)
+    {
+      UErrorCode err = U_ZERO_ERROR;
+      d->cnv = ucnv_safeClone (s->cnv, NULL, NULL, &err);
+      if (U_FAILURE (err))
+        d->cnv = NULL;
+    }
+}
+
 static void
 multibyte_init_coding_stream (struct coding_stream *str)
 {
   struct multibyte_coding_stream *data
     = CODING_STREAM_TYPE_DATA (str, multibyte);
   data->ch = -1;
+  data->characters_seen = 0;
+
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
+
+  /* Try to open an ICU converter based on the coding system name.  If ICU
+     has no converter for this encoding (e.g. koi8-t, viscii, iso-8859-16),
+     fall back to the legacy charset-table implementation.  ICU's own alias
+     table resolves XEmacs names like "windows-932", "tis-620", "macintosh"
+     to the appropriate converter; a miss here simply means legacy. */
+  UErrorCode err = U_ZERO_ERROR;
+  Lisp_Object codesys = str->codesys;
+  Lisp_Object base = codesys;
+  while (!NILP (XCODING_SYSTEM_SUBSIDIARY_PARENT (base)))
+    base = XCODING_SYSTEM_SUBSIDIARY_PARENT (base);
+  const char *name_str = XSTRING_DATA (XSYMBOL (XCODING_SYSTEM_NAME (base))->name);
+  data->cnv = ucnv_open (name_str, &err);
+  if (U_SUCCESS (err))
+    {
+      UErrorCode e_cb = U_ZERO_ERROR;
+      ucnv_setToUCallBack (data->cnv, UCNV_TO_U_CALLBACK_STOP, NULL,
+                           NULL, NULL, &e_cb);
+      ucnv_setFromUCallBack (data->cnv, UCNV_FROM_U_CALLBACK_STOP, NULL,
+                            NULL, NULL, &e_cb);
+    }
+  else
+    data->cnv = NULL;
+}
+
+static void
+multibyte_finalize_coding_stream (struct coding_stream *str)
+{
+  struct multibyte_coding_stream *data
+    = CODING_STREAM_TYPE_DATA (str, multibyte);
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
 }
 
 /* See if we can derive a character out of the specified charsets
@@ -141,47 +209,6 @@ try_to_derive_character (int c1, int c2, int dimension,
 	  if ((ich = charset_codepoint_to_ichar (charset, c1, c2,
 						 CONVERR_FAIL)) >= 0)
 	    break;
-#ifndef UNICODE_INTERNAL
-	  {
-	    int code;
-	    /* Under old-Mule, the second clause handles selecting a
-	       character that is encoded with a different charset from the
-	       charset being matched but is Unicode-equivalent to the
-	       codepoint being matched. */
-#ifdef ALLOW_MULTIBYTE_CHARSET_OVERLAP
-	    /* This should work properly.  We still prefer finding a charset
-	       match over a Unicode-equivalent match, which is good.
-
-	       Three scenarios:
-
-	       (1) Charset list is ('vietnamese-viscii, 'ascii).
-                   `vietnamese-viscii' has range [0, 255] and ASCII [0, 127].
-                   For VISCII codepoint 5, we get the Unicode equivalent char
-                   ?\u1eb4, not the exact-match ASCII char ?\^E.
-               (2) Same charset list but holes in `vietnamese-viscii' for some
-                   of the VISCII codepoints with the same mapping as ASCII at
-                   that codepoint, and imagine `vietnamese-viscii' is
-                   encodable.  Where a hole occurs, we still get a
-                   character `vietnamese-viscii' with codepoint under old-Mule.
-                   #### Not clear if this is the correct behavior.  Perhaps
-                   this means we should reject a match if it has no
-                   Unicode mapping.  If we reject, we fall through and the
-                   ASCII character gets returned.  Where no hole occurs, we
-                   get a `vietnamese-viscii' character, as expected.
-               (3) Same scenario as two, but holes in high bytes where there
-                   is no ASCII behind.  We either get a `vietnamese-viscii'
-                   character with no corresponding Unicode mapping or no
-                   character at all.
-	    */
-#endif
-	    if ((code = charset_codepoint_to_unicode (charset, c1, c2,
-						      CONVERR_FAIL)) >= 0 &&
-		/* @@#### current-buffer dependency */
-		(ich = buffer_unicode_to_ichar (code, current_buffer,
-						CONVERR_FAIL)) >= 0)
-	      break;
-	  }
-#endif /* not UNICODE_INTERNAL */
 	}
     }
 
@@ -190,10 +217,57 @@ try_to_derive_character (int c1, int c2, int dimension,
 
 static Bytecount
 multibyte_decode (struct coding_stream *str, const UExtbyte *src,
-		  Bytecount n, unsigned_char_dynarr *dst)
+			  Bytecount n, unsigned_char_dynarr *dst)
 {
   struct multibyte_coding_stream *data =
     CODING_STREAM_TYPE_DATA (str, multibyte);
+
+  if (data->cnv)
+    {
+      Bytecount orign = n;
+      const UExtbyte *source = src, *source_limit = src + n;
+      UChar target_buf[256]; UChar *target;
+      UChar *target_limit;
+      const UExtbyte *prev;
+      for (;;)
+	{
+	  UErrorCode conv_err = U_ZERO_ERROR;
+	  target = target_buf;
+	  target_limit = target + 256;
+	  prev = source;
+	  ucnv_toUnicode (data->cnv, &target, target_limit,
+	                    (const char **) &source, (const char *) source_limit,
+	                    NULL, str->st.eof, &conv_err);
+	  for (UChar *p = target_buf; p < target; p++)
+	    {
+	      decode_unicode_to_dynarr (*p, dst);
+	      data->characters_seen++;
+	    }
+	  if (conv_err == U_INVALID_CHAR_FOUND ||
+	      conv_err == U_ILLEGAL_CHAR_FOUND ||
+	      conv_err == U_TRUNCATED_CHAR_FOUND)
+	    {
+	      char invalid_bytes[8];
+	      int8_t inv_len = sizeof (invalid_bytes);
+	      UErrorCode e2 = U_ZERO_ERROR;
+	      ucnv_getInvalidChars (data->cnv, invalid_bytes, &inv_len, &e2);
+	      if (!e2)
+		for (int i = 0; i < inv_len; i++)
+		  {
+		    DECODE_ERROR_OCTET ((UExtbyte) invalid_bytes[i], dst);
+		    data->characters_seen++;
+		  }
+	      if (source == prev) break;
+	      continue;
+	    }
+	  if (conv_err == U_BUFFER_OVERFLOW_ERROR) continue;
+	  if (conv_err != U_ZERO_ERROR) break;
+	  if (source >= source_limit) break;
+	}
+      return orign;
+    }
+
+  /* Legacy charset-table fallback for encodings ICU does not ship. */
   Lisp_Object precarr = XCODING_SYSTEM_MBCS_CHARSET_PRECEDENCE (str->codesys);
   Boolint skip_ascii_p = XPRECEDENCE_ARRAY (precarr)->seen_ascii
     && !XPRECEDENCE_ARRAY (precarr)->has_overriding_ascii;
@@ -273,8 +347,99 @@ multibyte_decode (struct coding_stream *str, const UExtbyte *src,
 
 static Bytecount
 multibyte_encode (struct coding_stream *str, const Ibyte *src,
-		  Bytecount n, unsigned_char_dynarr *dst)
+			  Bytecount n, unsigned_char_dynarr *dst)
 {
+  struct multibyte_coding_stream *data =
+    CODING_STREAM_TYPE_DATA (str, multibyte);
+
+  if (data->cnv)
+    {
+      const Ibyte *source_end = src + n;
+      while (src < source_end)
+	{
+	  Ichar ich = itext_ichar (src);
+	  INC_IBYTEPTR (src);
+
+	  if (handle_possible_error_octet (ich, str,
+					   (const UExtbyte *) src, dst, NULL))
+	    {
+	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	    }
+
+	  int code = ichar_to_unicode (ich, CONVERR_USE_PRIVATE);
+	  if (code < 0)
+	    {
+	      handle_standard_encoding_error (str, (const UExtbyte *) src,
+					      dst);
+	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	    }
+	  else if (code >= 0x800000)
+	    {
+	      /* Private charset encoding: recover the original charset
+		 and raw bytes, and emit them directly without ICU. */
+	      Lisp_Object charset;
+	      int c1, c2;
+	      private_unicode_to_charset_codepoint (code, &charset, &c1, &c2);
+	      if (!NILP (charset))
+		{
+		  if (XCHARSET_DIMENSION (charset) == 2)
+		    Dynarr_add (dst, c1);
+		  Dynarr_add (dst, c2);
+		}
+	      else
+		{
+		  handle_standard_encoding_error (str, (const UExtbyte *) src,
+						  dst);
+		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+		}
+	    }
+	  else if (code >= 0x200000 && code <= 0x2000FF)
+	    {
+	      /* Error octet: re-emit the raw byte. */
+	      Dynarr_add (dst, (UExtbyte) (code - 0x200000));
+	    }
+	  else
+	    {
+	      /* Plain Unicode codepoint: run it through ICU. */
+	      char out_buf[16];
+	      UChar u_src[4];
+	      int u_len = 0;
+	      if (code <= 0xFFFF)
+		{
+		  u_src[0] = (UChar) code;
+		  u_len = 1;
+		}
+	      else
+		{
+		  u_src[0] = U16_LEAD (code);
+		  u_src[1] = U16_TRAIL (code);
+		  u_len = 2;
+		}
+	      UErrorCode conv_err = U_ZERO_ERROR;
+	      int32_t written = ucnv_fromUChars (data->cnv, out_buf,
+						sizeof (out_buf),
+						u_src, u_len, &conv_err);
+	      if (conv_err == U_INVALID_CHAR_FOUND ||
+		  conv_err == U_ILLEGAL_CHAR_FOUND)
+		{
+		  handle_standard_encoding_error (str, (const UExtbyte *) src,
+						  dst);
+		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+		}
+	      else if (U_SUCCESS (conv_err))
+		{
+		  for (int i = 0; i < written; i++)
+		    Dynarr_add (dst, (UExtbyte) out_buf[i]);
+		}
+	      /* Any other ICU error (e.g. a single character not fitting in
+		 16 output bytes, which no supported encoding produces):
+		 drop the character rather than emit a partial sequence. */
+	    }
+	}
+      return src - str->src;
+    }
+
+  /* Legacy charset-table fallback for encodings ICU does not ship. */
   Lisp_Object precarr = XCODING_SYSTEM_MBCS_CHARSET_PRECEDENCE (str->codesys);
   const Ibyte *srcend = src + n;
   while (src < srcend)
@@ -298,37 +463,8 @@ multibyte_encode (struct coding_stream *str, const Ibyte *src,
 	 codepoint.  Under old-Mule, for each charset, first try to
 	 derive a codepoint directly, then through Unicode unification.
       */
-#ifdef UNICODE_INTERNAL
       ichar_to_charset_codepoint (ich, precarr, &charset,
 				  &c1, &c2, CONVERR_FAIL);
-#else
-      {
-	int i;
-        Lisp_Object_dynarr *precdyn = XPRECEDENCE_ARRAY_DYNARR (precarr);
-	for (i = 0; i < Dynarr_length (precdyn); i++)
-	  {
-	    Lisp_Object charset2 = Dynarr_at (precdyn, i);
-	    int code;
-
-	    if (ichar_to_one_charset_codepoint (ich, charset2,
-						&c1, &c2))
-	      {
-		charset = charset2;
-		break;
-	      }
-	    code = ichar_to_unicode (ich, CONVERR_FAIL);
-	    if (code >= 0)
-	      {
-		if (unicode_to_one_charset_codepoint (code, charset2,
-						      &c1, &c2))
-		  {
-		    charset = charset2;
-		    break;
-		  }
-	      }
-	  }
-      }
-#endif /* not UNICODE_INTERNAL */
 
 #ifdef ALLOW_MULTIBYTE_CHARSET_OVERLAP
       /* If we've found a conversion, but there is charset overlap
@@ -347,20 +483,8 @@ multibyte_encode (struct coding_stream *str, const Ibyte *src,
 	     needs to produce the same character.  Under old-Mule,
 	     it's OK if the characters are different as long as they
 	     unify under Unicode. */
-#ifdef UNICODE_INTERNAL
 	  if (ich != other_way)
 	    charset = Qnil;
-#else
-	  if (ich != other_way)
-	    {
-	      int code = ichar_to_unicode (ich, CONVERR_FAIL);
-	      int other_code = ichar_to_unicode (other_way,
-						 CONVERR_FAIL);
-	      if (!(code >= 0 && other_code >= 0 &&
-		    code == other_code))
-		charset = Qnil;
-	    }
-#endif /* (not) UNICODE_INTERNAL */
 	}
 #endif /* ALLOW_MULTIBYTE_CHARSET_OVERLAP */
 
@@ -541,8 +665,8 @@ multibyte_print (Lisp_Object codesys, Lisp_Object printcharfun,
   write_ascstring (printcharfun, ")");
 }
 
-/* @@#### Need MBCS detector; but probably need to redo the whole detection
-   system to accommodate this properly */
+/* No MBCS detector here; the unified ICU-based detector behind
+   coding-system-detect-coding-system is what callers use instead. */
 
 
 /************************************************************************/
@@ -561,8 +685,8 @@ struct shift_jis_coding_system
 
 struct shift_jis_coding_stream
 {
-  /* CH holds a partially built-up character, or -1 for none. */
-  int ch;
+  /* CNV is the ICU converter. */
+  UConverter *cnv;
 };
 
 static const struct memory_description shift_jis_coding_system_description[] = {
@@ -626,47 +750,57 @@ shift_jis_decode (struct coding_stream *str, const UExtbyte *src,
 {
   struct shift_jis_coding_stream *data =
     CODING_STREAM_TYPE_DATA (str, shift_jis);
+  UConverter *cnv = data->cnv;
   Bytecount orign = n;
+  const UExtbyte *source = src;
+  const UExtbyte *source_limit = src + n;
+  UChar target_buf[256];
+  UChar *target = target_buf;
+  UChar *target_limit = target + 256;
+  const UExtbyte *prev;
 
-  while (n--)
+  for (;;)
     {
-      UExtbyte c = *src++;
+      UErrorCode conv_err = U_ZERO_ERROR;
+      prev = source;
+      target = target_buf;
 
-      if (data->ch >= 0)
-	{
-	  /* Previous character was first byte of Shift-JIS Kanji char. */
-	  if (byte_shift_jis_two_byte_2_p (c))
-	    {
-	      int e1, e2;
+      ucnv_toUnicode (cnv, &target, target_limit,
+		      (const char **) &source,
+		      (const char *) source_limit,
+		      NULL,
+		      str->st.eof, &conv_err);
 
-	      DECODE_SHIFT_JIS (data->ch, c, e1, e2);
-	      non_ascii_charset_codepoint_to_dynarr
-		(Vcharset_japanese_jisx0208, e1, e2, dst,
-		 CONVERR_USE_PRIVATE);
-	    }
-	  else
-	    {
-	      DECODE_ERROR_OCTET (data->ch, dst);
-	      DECODE_ERROR_OCTET (c, dst);
-	    }
-	  data->ch = -1;
-	}
-      else
+      /* Emit all UChars converted so far. */
+      for (UChar *p = target_buf; p < target; p++)
+        decode_unicode_to_dynarr (*p, dst);
+
+      if (conv_err == U_INVALID_CHAR_FOUND ||
+	  conv_err == U_ILLEGAL_CHAR_FOUND ||
+	  conv_err == U_TRUNCATED_CHAR_FOUND)
 	{
-	  if (byte_shift_jis_two_byte_1_p (c))
-	    data->ch = c;
-	  else if (byte_shift_jis_katakana_p (c))
-	    non_ascii_charset_codepoint_to_dynarr
-	      (Vcharset_katakana_jisx0201, 0, c, dst,
-	       CONVERR_USE_PRIVATE);
-	  else if (byte_ascii_p (c))
-	    DECODE_ADD_BINARY_CHAR (c, (Ibyte_dynarr *) dst);
-	  else
-	    DECODE_ERROR_OCTET (c, dst);
+	  char invalid_bytes[8];
+	  int8_t inv_len = sizeof (invalid_bytes);
+	  UErrorCode e2 = U_ZERO_ERROR;
+
+	  ucnv_getInvalidChars (cnv, invalid_bytes, &inv_len, &e2);
+	  if (!e2)
+	    for (int i = 0; i < inv_len; i++)
+	      DECODE_ERROR_OCTET ((UExtbyte) invalid_bytes[i], dst);
+	  if (source == prev)
+	    break;                /* No progress: avoid infinite loop. */
+	  continue;
 	}
+
+      if (conv_err == U_BUFFER_OVERFLOW_ERROR)
+	continue;
+
+      if (conv_err != U_ZERO_ERROR)
+	break;                /* Fatal error: bail. */
+
+      if (source >= source_limit)
+	break;                /* Successfully consumed all input. */
     }
-
-  DECODE_OUTPUT_PARTIAL_CHAR (str, data, dst);
 
   return orign;
 }
@@ -675,9 +809,9 @@ static Bytecount
 shift_jis_encode (struct coding_stream *str, const Ibyte *src,
 		  Bytecount n, unsigned_char_dynarr *dst)
 {
-  Lisp_Object precedence
-    = XCODING_SYSTEM_SHIFT_JIS_CHARSET_PRECEDENCE (str->codesys);
   const Ibyte *srcend = src + n;
+  UConverter *cnv = CODING_STREAM_TYPE_DATA (str, shift_jis)->cnv;
+
   while (src < srcend)
     {
       Ibyte c = *src;
@@ -696,23 +830,75 @@ shift_jis_encode (struct coding_stream *str, const Ibyte *src,
 	    {
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
 	    }
-	  ichar_to_charset_codepoint
-	    (ich, precedence, &charset, &c1, &c2,
-	     CONVERR_FAIL);
-	  if (EQ (charset, Vcharset_katakana_jisx0201))
-	    Dynarr_add (dst, c2);
-	  else if (EQ (charset, Vcharset_japanese_jisx0208) ||
-		   EQ (charset, Vcharset_japanese_jisx0208_1978))
-	    {
-	      UExtbyte j1, j2;
-	      ENCODE_SHIFT_JIS (c1, c2, j1, j2);
-	      Dynarr_add (dst, j1);
-	      Dynarr_add (dst, j2);
-	    }
-	  else
+
+	  int code = ichar_to_unicode (ich, CONVERR_USE_PRIVATE);
+	  if (code < 0)
 	    {
 	      handle_standard_encoding_error (str, src, dst);
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	    }
+	  else if (code >= 0x800000)
+	    {
+	      private_unicode_to_charset_codepoint (code, &charset, &c1, &c2);
+	      if (!NILP (charset))
+	        {
+	          if (EQ (charset, Vcharset_japanese_jisx0208) ||
+	              EQ (charset, Vcharset_japanese_jisx0208_1978))
+	            {
+	              UExtbyte j1, j2;
+	              ENCODE_SHIFT_JIS (c1, c2, j1, j2);
+	              Dynarr_add (dst, j1);
+	              Dynarr_add (dst, j2);
+	            }
+	          else if (EQ (charset, Vcharset_katakana_jisx0201))
+	            Dynarr_add (dst, (UExtbyte) c2);
+	          else
+	            {
+	              handle_standard_encoding_error (str, src, dst);
+	              ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	            }
+	        }
+	      else
+	        {
+	          handle_standard_encoding_error (str, src, dst);
+	          ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	        }
+	    }
+	  else if (code >= UNICODE_ERROR_OCTET_RANGE_START &&
+	       code <= UNICODE_ERROR_OCTET_RANGE_START + 0xFF)
+	    {
+	      Dynarr_add (dst, unicode_error_octet_code_to_octet (code));
+	    }
+	  else
+	    {
+	      UChar u_src[2];
+	      int u_len = 1;
+	      if (code > 0xFFFF)
+	        {
+	          UChar32 u32 = (UChar32) code;
+	          u_src[0] = U16_LEAD (u32);
+	          u_src[1] = U16_TRAIL (u32);
+	          u_len = 2;
+	        }
+	      else
+	        {
+	          u_src[0] = (UChar) code;
+	        }
+	      char out_buf[16];
+	      UErrorCode conv_err = U_ZERO_ERROR;
+	      int32_t written = ucnv_fromUChars (cnv, out_buf, sizeof (out_buf),
+                                                u_src, u_len, &conv_err);
+	      if (conv_err == U_INVALID_CHAR_FOUND ||
+	          conv_err == U_ILLEGAL_CHAR_FOUND)
+	        {
+	          handle_standard_encoding_error (str, src, dst);
+	          ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	        }
+	      else
+	        {
+	          for (int i = 0; i < written; i++)
+	            Dynarr_add (dst, (UExtbyte) out_buf[i]);
+	        }
 	    }
 	}
     }
@@ -741,11 +927,54 @@ shift_jis_init (Lisp_Object codesys)
 }
 
 static void
+shift_jis_copy_coding_stream (void *dst, void *src)
+{
+  struct shift_jis_coding_stream *d = dst;
+  struct shift_jis_coding_stream *s = src;
+  d->cnv = NULL;
+  if (s->cnv)
+    {
+      UErrorCode err = U_ZERO_ERROR;
+      d->cnv = ucnv_safeClone (s->cnv, NULL, NULL, &err);
+      if (U_FAILURE (err))
+        d->cnv = NULL;
+    }
+}
+
+static void
+shift_jis_finalize_coding_stream (struct coding_stream *str)
+{
+  struct shift_jis_coding_stream *data =
+    CODING_STREAM_TYPE_DATA (str, shift_jis);
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
+}
+
+static void
 shift_jis_init_coding_stream (struct coding_stream *str)
 {
   struct shift_jis_coding_stream *data =
     CODING_STREAM_TYPE_DATA (str, shift_jis);
-  data->ch = -1;
+  UErrorCode err = U_ZERO_ERROR;
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
+  data->cnv = ucnv_open ("Shift-JIS", &err);
+  if (U_FAILURE (err))
+    invalid_argument ("Cannot open ICU converter for Shift-JIS", Qnil);
+  else
+    {
+      UErrorCode e_cb = U_ZERO_ERROR;
+      ucnv_setToUCallBack (data->cnv, UCNV_TO_U_CALLBACK_STOP, NULL,
+                           NULL, NULL, &e_cb);
+      ucnv_setFromUCallBack (data->cnv, UCNV_FROM_U_CALLBACK_STOP, NULL,
+                            NULL, NULL, &e_cb);
+    }
 }
 
 DEFUN ("decode-shift-jis-char", Fdecode_shift_jis_char, 1, 1, 0, /*
@@ -813,15 +1042,7 @@ DEFINE_DETECTOR_CATEGORY (shift_jis, shift_jis);
 
 struct shift_jis_detector
 {
-  int seen_jisx0208_char_in_c1;
-  int seen_jisx0208_char_in_upper;
-  int seen_jisx0201_char;
-  unsigned int seen_iso2022_esc:1;
-  unsigned int seen_bad_first_byte:1;
-  unsigned int seen_bad_second_byte:1;
-  /* temporary */
-  unsigned int in_second_byte:1;
-  unsigned int first_byte_was_c1:1;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -829,64 +1050,21 @@ shift_jis_detect (struct detection_state *st, const UExtbyte *src,
 		  Bytecount n)
 {
   struct shift_jis_detector *data = DETECTION_STATE_DATA (st, shift_jis);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"Shift_JIS",
+						     "windows-31j"}, 2, NULL);
 
-  while (n--)
-    {
-      UExtbyte c = *src++;
-      if (!data->in_second_byte)
-	{
-	  if (c >= 0x80 && c <= 0x9F)
-	    data->first_byte_was_c1 = 1;
-	  if (c >= 0xA0 && c <= 0xDF)
-	    data->seen_jisx0201_char++;
-	  else if ((c >= 0x80 && c <= 0x9F) || (c >= 0xE0 && c <= 0xEF))
-	    data->in_second_byte = 1;
-	  else if (c == ISO_CODE_ESC || c == ISO_CODE_SI || c == ISO_CODE_SO)
-	    data->seen_iso2022_esc = 1;
-	  else if (c >= 0x80)
-	    data->seen_bad_first_byte = 1;
-	}
-      else
-	{
-	  if ((c >= 0x40 && c <= 0x7E) || (c >= 0x80 && c <= 0xFC))
-	    {
-	      if (data->first_byte_was_c1 || (c >= 0x80 && c <= 0x9F))
-		data->seen_jisx0208_char_in_c1++;
-	      else
-		data->seen_jisx0208_char_in_upper++;
-	    }
-	  else
-	    data->seen_bad_second_byte = 1;
-	  data->in_second_byte = 0;
-	  data->first_byte_was_c1 = 0;
-	}
-    }
-
-  if (data->seen_bad_second_byte)
-    DET_RESULT (st, shift_jis) = DET_NEARLY_IMPOSSIBLE;
-  else if (data->seen_bad_first_byte)
-    DET_RESULT (st, shift_jis) = DET_QUITE_IMPROBABLE;
-  else if (data->seen_iso2022_esc)
-    DET_RESULT (st, shift_jis) = DET_SOMEWHAT_UNLIKELY;
-  else if (data->seen_jisx0208_char_in_c1 >= 20 ||
-	   (data->seen_jisx0208_char_in_c1 >= 10 &&
-	    data->seen_jisx0208_char_in_upper >= 10))
+  if (conf >= 90)
     DET_RESULT (st, shift_jis) = DET_QUITE_PROBABLE;
-  else if (data->seen_jisx0208_char_in_c1 > 3 ||
-	   data->seen_jisx0208_char_in_upper >= 10 ||
-	   /* Since the range is limited compared to what is often seen
-	      is typical Latin-X charsets, the fact that we've seen a
-	      bunch of them and none that are invalid is reasonably
-	      strong statistical evidence of this encoding, or at least
-	      not of the common Latin-X ones. */
-	   data->seen_jisx0201_char >= 100)
+  else if (conf >= 60)
     DET_RESULT (st, shift_jis) = DET_SOMEWHAT_LIKELY;
-  else if (data->seen_jisx0208_char_in_c1 > 0 ||
-	   data->seen_jisx0208_char_in_upper > 0 ||
-	   data->seen_jisx0201_char > 0)
+  else if (conf >= 30)
     DET_RESULT (st, shift_jis) = DET_SLIGHTLY_LIKELY;
-  else
+  else if (conf >= 0)
     DET_RESULT (st, shift_jis) = DET_AS_LIKELY_AS_UNLIKELY;
+  else
+    /* No match at all: ICU has no opinion. */
+    DET_RESULT (st, shift_jis) = DET_SOMEWHAT_UNLIKELY;
 }
 
 
@@ -906,8 +1084,7 @@ struct big5_coding_system
 
 struct big5_coding_stream
 {
-  /* CH holds a partially built-up character, or -1 for none. */
-  int ch;
+  UConverter *cnv;
 };
 
 static const struct memory_description big5_coding_system_description[] = {
@@ -934,85 +1111,11 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (big5);
 	(2nd byte)	0x40 .. 0x7E and 0xA1 .. 0xFE
    --------------------------
 
-   Since the number of characters in Big5 is larger than maximum
-   characters in Emacs' charset (96x96), it can't be handled as one
-   charset.  So, in XEmacs, Big5 is divided into two: `charset-big5-1'
-   and `charset-big5-2'.  Both <type>s are DIMENSION2_CHARS94.  The former
-   contains frequently used characters and the latter contains less
-   frequently used characters.  */
+   In XEmacs Big5 is handled as one charset, `chinese-big5', declared as
+   a DIMENSION2 charset with the code range above; the old-Mule
+   94x94-character-set split into `chinese-big5-1'/`chinese-big5-2' is
+   gone.  */
 
-/* Number of Big5 characters which have the same code in 1st byte.  */
-
-#define BIG5_SAME_ROW (0xFF - 0xA1 + 0x7F - 0x40)
-
-/* Code conversion macros.  These are macros because they are used in
-   inner loops during code conversion.
-
-   Note that temporary variables in macros introduce the classic
-   dynamic-scoping problems with variable names.  We use capital-
-   lettered variables in the assumption that XEmacs does not use
-   capital letters in variables except in a very formalized way
-   (e.g. Qstring). */
-
-/* Convert Big5 code (b1, b2) into a charset codepoint (c1, c2) in the
-   pseudo-charsets `chinese-big5-1' or `chinese-big5-2'. */
-
-/* There is a much simpler way to split the Big5 charset into two.
-   For the moment I'm going to leave the algorithm as-is because it
-   claims to separate out the most-used characters into a single
-   charset, which perhaps will lead to optimizations in various
-   places.
-
-   The way the algorithm works is something like this:
-
-   Big5 can be viewed as a 94x157 charset, where the row is
-   encoded into the bytes 0xA1 .. 0xFE and the column is encoded
-   into the bytes 0x40 .. 0x7E and 0xA1 .. 0xFE.  As for frequency,
-   the split between low and high column numbers is apparently
-   meaningless; ascending rows produce less and less frequent chars.
-   Therefore, we assign the lower half of rows (0xA1 .. 0xC8) to
-   the first charset, and the upper half (0xC9 .. 0xFE) to the
-   second.  To do the conversion, we convert the character into
-   a single number where 0 .. 156 is the first row, 157 .. 313
-   is the second, etc.  That way, the characters are ordered by
-   decreasing frequency.  Then we just chop the space in two
-   and coerce the result into a 94x94 space.
-   */
-
-#define DECODE_BIG5(b1, b2, charset, c1, c2) do				\
-{									\
-  int B1 = b1, B2 = b2;							\
-  int I									\
-    = (B1 - 0xA1) * BIG5_SAME_ROW + B2 - (B2 < 0x7F ? 0x40 : 0x62);	\
-									\
-  if (B1 < 0xC9)							\
-    {									\
-      charset = Vcharset_chinese_big5_1;				\
-    }									\
-  else									\
-    {									\
-      charset = Vcharset_chinese_big5_2;				\
-      I -= (BIG5_SAME_ROW) * (0xC9 - 0xA1);				\
-    }									\
-  c1 = I / (0xFF - 0xA1) + 0x21;					\
-  c2 = I % (0xFF - 0xA1) + 0x21;					\
-} while (0)
-
-/* Convert charset codepoint in the pseudo-charsets `chinese-big5-1' and
-   `chinese-big5-2' (c1, c2) into Big5 code (b1, b2). */
-
-#define ENCODE_BIG5(charset, c1, c2, b1, b2) do				\
-{									\
-  int I = ((c1) - 0x21) * (0xFF - 0xA1) + ((c2) - 0x21);		\
-									\
-  if (EQ (charset, Vcharset_chinese_big5_2))				\
-    {									\
-      I += BIG5_SAME_ROW * (0xC9 - 0xA1);				\
-    }									\
-  b1 = I / BIG5_SAME_ROW + 0xA1;					\
-  b2 = I % BIG5_SAME_ROW;						\
-  b2 += b2 < 0x3F ? 0x40 : 0x62;					\
-} while (0)
 
 inline static int
 byte_big5_two_byte_1_p (int c)
@@ -1035,41 +1138,56 @@ big5_decode (struct coding_stream *str, const UExtbyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
   struct big5_coding_stream *data = CODING_STREAM_TYPE_DATA (str, big5);
+  UConverter *cnv = data->cnv;
   Bytecount orign = n;
+  const UExtbyte *source = src;
+  const UExtbyte *source_limit = src + n;
+  UChar target_buf[256];
+  UChar *target = target_buf;
+  UChar *target_limit = target + 256;
+  const UExtbyte *prev;
 
-  while (n--)
+  for (;;)
     {
-      UExtbyte c = *src++;
-      if (data->ch >= 0)
-	{
-	  /* Previous character was first byte of Big5 char. */
-	  if (byte_big5_two_byte_2_p (c))
-	    {
-	      Lisp_Object charset;
-	      int b1, b2;
-	      DECODE_BIG5 (data->ch, c, charset, b1, b2);
-	      non_ascii_charset_codepoint_to_dynarr
-		(charset, b1, b2, dst, CONVERR_USE_PRIVATE);
-	    }
-	  else
-	    {
-	      DECODE_ERROR_OCTET (data->ch, dst);
-	      DECODE_ERROR_OCTET (c, dst);
-	    }
-	  data->ch = -1;
-	}
-      else
-	{
-	  if (byte_big5_two_byte_1_p (c))
-	    data->ch = c;
-	  else if (byte_ascii_p (c))
-	    DECODE_ADD_BINARY_CHAR (c, (Ibyte_dynarr *) dst);
-	  else
-	    DECODE_ERROR_OCTET (c, dst);
-	}
-    }
+      UErrorCode conv_err = U_ZERO_ERROR;
+      prev = source;
+      target = target_buf;
 
-  DECODE_OUTPUT_PARTIAL_CHAR (str, data, dst);
+      ucnv_toUnicode (cnv, &target, target_limit,
+		      (const char **) &source,
+		      (const char *) source_limit,
+		      NULL,
+		      str->st.eof, &conv_err);
+
+      for (UChar *p = target_buf; p < target; p++)
+        decode_unicode_to_dynarr (*p, dst);
+
+      if (conv_err == U_INVALID_CHAR_FOUND ||
+	  conv_err == U_ILLEGAL_CHAR_FOUND ||
+	  conv_err == U_TRUNCATED_CHAR_FOUND)
+	{
+	  char invalid_bytes[8];
+	  int8_t inv_len = sizeof (invalid_bytes);
+	  UErrorCode e2 = U_ZERO_ERROR;
+
+	  ucnv_getInvalidChars (cnv, invalid_bytes, &inv_len, &e2);
+	  if (!e2)
+	    for (int i = 0; i < inv_len; i++)
+	      DECODE_ERROR_OCTET ((UExtbyte) invalid_bytes[i], dst);
+	  if (source == prev)
+	    break;
+	  continue;
+	}
+
+      if (conv_err == U_BUFFER_OVERFLOW_ERROR)
+	continue;
+
+      if (conv_err != U_ZERO_ERROR)
+	break;
+
+      if (source >= source_limit)
+	break;
+    }
 
   return orign;
 }
@@ -1078,9 +1196,9 @@ static Bytecount
 big5_encode (struct coding_stream *str, const Ibyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
-  Lisp_Object precedence
-    = XCODING_SYSTEM_BIG5_CHARSET_PRECEDENCE (str->codesys);
   const Ibyte *srcend = src + n;
+  UConverter *cnv = CODING_STREAM_TYPE_DATA (str, big5)->cnv;
+
   while (src < srcend)
     {
       Ibyte c = *src;
@@ -1099,50 +1217,145 @@ big5_encode (struct coding_stream *str, const Ibyte *src,
 	    {
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
 	    }
-	  ichar_to_charset_codepoint
-	    (ich, precedence, &charset, &c1, &c2, CONVERR_FAIL);
-	  if (EQ (charset, Vcharset_chinese_big5_1) ||
-	      EQ (charset, Vcharset_chinese_big5_2))
-	    {
-	      UExtbyte b1, b2;
-	      ENCODE_BIG5 (charset, c1, c2, b1, b2);
-	      Dynarr_add (dst, b1);
-	      Dynarr_add (dst, b2);
-	    }
-	  else
+
+	  int code = ichar_to_unicode (ich, CONVERR_USE_PRIVATE);
+	  if (code < 0)
 	    {
 	      handle_standard_encoding_error (str, src, dst);
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	    }
+	  else if (code >= 0x800000)
+	    {
+	      private_unicode_to_charset_codepoint (code, &charset, &c1, &c2);
+	      if (!NILP (charset))
+	        {
+	          /* Under unicode-internal there is one Big5 charset,
+		     `chinese-big5', whose codepoints are the Big5 bytes
+		     (offset 161/64). */
+	          if (EQ (charset, Vcharset_chinese_big5))
+		    {
+		      Dynarr_add (dst, (UExtbyte) c1);
+		      Dynarr_add (dst, (UExtbyte) c2);
+		    }
+	          else
+	            {
+	              handle_standard_encoding_error (str, src, dst);
+	              ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	            }
+	        }
+	      else
+	        {
+	          handle_standard_encoding_error (str, src, dst);
+	          ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	        }
+	    }
+	  else if (code >= UNICODE_ERROR_OCTET_RANGE_START &&
+	       code <= UNICODE_ERROR_OCTET_RANGE_START + 0xFF)
+	    {
+	      Dynarr_add (dst, unicode_error_octet_code_to_octet (code));
+	    }
+	  else
+	    {
+	      UChar u_src[2];
+	      int u_len = 1;
+	      if (code > 0xFFFF)
+	        {
+	          UChar32 u32 = (UChar32) code;
+	          u_src[0] = U16_LEAD (u32);
+	          u_src[1] = U16_TRAIL (u32);
+	          u_len = 2;
+	        }
+	      else
+	        {
+	          u_src[0] = (UChar) code;
+	        }
+	      char out_buf[16];
+	      UErrorCode conv_err = U_ZERO_ERROR;
+	      int32_t written = ucnv_fromUChars (cnv, out_buf, sizeof (out_buf),
+                                                u_src, u_len, &conv_err);
+	      if (conv_err == U_INVALID_CHAR_FOUND ||
+	          conv_err == U_ILLEGAL_CHAR_FOUND)
+	        {
+	          handle_standard_encoding_error (str, src, dst);
+	          ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
+	        }
+	      else
+	        {
+	          for (int i = 0; i < written; i++)
+	            Dynarr_add (dst, (UExtbyte) out_buf[i]);
+	        }
 	    }
 	}
     }
 
   return src - str->src;
 }
-
-static Bytecount
-big5_convert (struct coding_stream *str, const unsigned char *src,
-	      Bytecount n, unsigned_char_dynarr *dst)
+static void
+big5_copy_coding_stream (void *dst, void *src)
 {
-  if (str->direction == CODING_DECODE)
-    return big5_decode (str, (UExtbyte *) src, n, dst);
-  else
-    return big5_encode (str, (Ibyte *) src, n, dst);
+  struct big5_coding_stream *d = dst;
+  struct big5_coding_stream *s = src;
+  d->cnv = NULL;
+  if (s->cnv)
+    {
+      UErrorCode err = U_ZERO_ERROR;
+      d->cnv = ucnv_safeClone (s->cnv, NULL, NULL, &err);
+      if (U_FAILURE (err))
+        d->cnv = NULL;
+    }
 }
 
 static void
-big5_init (Lisp_Object codesys)
+big5_finalize_coding_stream (struct coding_stream *str)
 {
-  XCODING_SYSTEM_BIG5_CHARSET_PRECEDENCE (codesys)
-    = simple_convert_predence_list_to_array
-    (list2 (Fget_charset (Qchinese_big5_1), Fget_charset (Qchinese_big5_2)));
+  struct big5_coding_stream *data = CODING_STREAM_TYPE_DATA (str, big5);
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
 }
 
 static void
 big5_init_coding_stream (struct coding_stream *str)
 {
   struct big5_coding_stream *data = CODING_STREAM_TYPE_DATA (str, big5);
-  data->ch = -1;
+  UErrorCode err = U_ZERO_ERROR;
+  if (data->cnv)
+    {
+      ucnv_close (data->cnv);
+      data->cnv = NULL;
+    }
+  data->cnv = ucnv_open ("Big5", &err);
+  if (U_FAILURE (err))
+    invalid_argument ("Cannot open ICU converter for Big5", Qnil);
+  else
+    {
+      UErrorCode e_cb = U_ZERO_ERROR;
+      ucnv_setToUCallBack (data->cnv, UCNV_TO_U_CALLBACK_STOP, NULL,
+                           NULL, NULL, &e_cb);
+      ucnv_setFromUCallBack (data->cnv, UCNV_FROM_U_CALLBACK_STOP, NULL,
+                            NULL, NULL, &e_cb);
+    }
+}
+
+
+static Bytecount
+big5_convert (struct coding_stream *str, const unsigned char *src,
+		      Bytecount n, unsigned_char_dynarr *dst)
+{
+  if (str->direction == CODING_DECODE)
+    return big5_decode (str, (UExtbyte *) src, n, dst);
+  else
+    return big5_encode (str, (Ibyte *) src, n, dst);
+}
+static void
+big5_init (Lisp_Object codesys)
+{
+  /* Under unicode-internal, Big5 is one charset, `chinese-big5'. */
+  XCODING_SYSTEM_BIG5_CHARSET_PRECEDENCE (codesys)
+    = simple_convert_predence_list_to_array
+    (list1 (Fget_charset (Qchinese_big5)));
 }
 
 static Ichar
@@ -1150,33 +1363,12 @@ decode_big5_char (int b1, int b2)
 {
   if (byte_big5_two_byte_1_p (b1) &&
       byte_big5_two_byte_2_p (b2))
-    {
-      Lisp_Object charset;
-      int c1, c2;
-
-      DECODE_BIG5 (b1, b2, charset, c1, c2);
-      return charset_codepoint_to_ichar (charset, c1, c2, CONVERR_FAIL);
-    }
+    return charset_codepoint_to_ichar (Vcharset_chinese_big5, b1, b2,
+				       CONVERR_FAIL);
   else
     return -1;
 }
 
-void
-big5_char_to_fake_codepoint (int b1, int b2, Lisp_Object *charset, int *c1,
-			     int *c2)
-{
-  if (byte_big5_two_byte_1_p (b1) &&
-      byte_big5_two_byte_2_p (b2))
-    {
-      DECODE_BIG5 (b1, b2, *charset, *c1, *c2);
-    }
-  else
-    {
-      *charset = Qnil;
-      *c1 = 0;
-      *c2 = 0;
-    }
-}
 
 DEFUN ("decode-big5-char", Fdecode_big5_char, 1, 1, 0, /*
 Convert Big Five character codes in CODE into a character.
@@ -1218,13 +1410,10 @@ term `encode' is used for this operation.
   CHECK_CHAR_COERCE_INT (character);
   ichar_to_charset_codepoint (XCHAR (character), precedence,
 			      &charset, &c1, &c2, CONVERR_FAIL);
-  if (EQ (charset, Vcharset_chinese_big5_1) ||
-      EQ (charset, Vcharset_chinese_big5_2))
-    {
-      int b1, b2;
-      ENCODE_BIG5 (charset, c1, c2, b1, b2);
-      return Fcons (make_fixnum (b1), make_fixnum (b2));
-    }
+  /* Under unicode-internal there is one Big5 charset, `chinese-big5',
+     whose codepoints are the Big5 bytes (offset 161/64). */
+  if (EQ (charset, Vcharset_chinese_big5))
+    return Fcons (make_fixnum (c1), make_fixnum (c2));
   else
     return Qnil;
 }
@@ -1239,14 +1428,7 @@ DEFINE_DETECTOR_CATEGORY (big5, big5);
 
 struct big5_detector
 {
-  int seen_big5_char;
-  int seen_euc_char;
-  unsigned int seen_iso2022_esc:1;
-  unsigned int seen_bad_first_byte:1;
-  unsigned int seen_bad_second_byte:1;
-
-  /* temporary */
-  unsigned int in_second_byte:1;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -1254,43 +1436,20 @@ big5_detect (struct detection_state *st, const UExtbyte *src,
 	     Bytecount n)
 {
   struct big5_detector *data = DETECTION_STATE_DATA (st, big5);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"Big5"}, 1, NULL);
 
-  while (n--)
-    {
-      UExtbyte c = *src++;
-      if (!data->in_second_byte)
-	{
-	  if (c >= 0xA1 && c <= 0xFE)
-	    data->in_second_byte = 1;
-	  else if (c == ISO_CODE_ESC || c == ISO_CODE_SI || c == ISO_CODE_SO)
-	    data->seen_iso2022_esc = 1;
-	  else if (c >= 0x80)
-	    data->seen_bad_first_byte = 1;
-	}
-      else
-	{
-	  data->in_second_byte = 0;
-	  if (c >= 0xA1 && c <= 0xFE)
-	    data->seen_euc_char++;
-	  else if (c >= 0x40 && c <= 0x7E)
-	    data->seen_big5_char++;
-	  else
-	    data->seen_bad_second_byte = 1;
-	}
-    }
-
-  if (data->seen_bad_second_byte)
-    DET_RESULT (st, big5) = DET_NEARLY_IMPOSSIBLE;
-  else if (data->seen_bad_first_byte)
-    DET_RESULT (st, big5) = DET_QUITE_IMPROBABLE;
-  else if (data->seen_iso2022_esc)
-    DET_RESULT (st, big5) = DET_SOMEWHAT_UNLIKELY;
-  else if (data->seen_big5_char >= 4)
+  if (conf >= 90)
+    DET_RESULT (st, big5) = DET_QUITE_PROBABLE;
+  else if (conf >= 60)
     DET_RESULT (st, big5) = DET_SOMEWHAT_LIKELY;
-  else if (data->seen_euc_char)
+  else if (conf >= 30)
     DET_RESULT (st, big5) = DET_SLIGHTLY_LIKELY;
-  else
+  else if (conf >= 0)
     DET_RESULT (st, big5) = DET_AS_LIKELY_AS_UNLIKELY;
+  else
+    /* No match at all: ICU has no opinion. */
+    DET_RESULT (st, big5) = DET_SOMEWHAT_UNLIKELY;
 }
 
 
@@ -1316,9 +1475,10 @@ enum iso_esc_flag
 			   of an extended segment, particularly a
 			   Unicode coding system; [[ the only one of these
 			   we're prepared to deal with is UTF-8, which has
-			   the next character as G.]] @@#### FIXME, I (ben)
-                           previously implemented a different extension
-                           as can be seen below.  Combine the two. */
+			   the next character as G.]] Only the ESC % G and
+			   ESC % @ switches are actually parsed; the ESC % /
+			   designator states below are defined but never
+			   reached. */
   ISO_ESC_2_5_2F,	/* We've seen ESC % /. */
   ISO_ESC_2_5_2F_30,	/* We've seen ESC % / [01234]. */
   ISO_ESC_2_5_2F_30_M,	/* We've seen ESC % / [01234] size1. */
@@ -1533,10 +1693,6 @@ struct iso2022_coding_stream
   /* Index for next byte to store in ISO escape sequence. */
   int esc_bytes_index;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* Stuff seen so far when composing a string. */
-  unsigned_char_dynarr *composite_chars;
-#endif
 
   /* Used for handling UTF-8. */
   struct unicode_coding_stream unicode;
@@ -1592,11 +1748,6 @@ static const struct memory_description iso2022_coding_system_description[] = {
 static const struct memory_description iso2022_coding_stream_description[] = {
   { XD_LISP_OBJECT_ARRAY, portable_offsetof (struct iso2022_coding_stream, 
 				    charset), 4 },
-#ifdef ENABLE_COMPOSITE_CHARS
-  { XD_BLOCK_PTR, portable_offsetof (struct iso2022_coding_stream,
-				     composite_chars),
-    1, { &unsigned_char_dynarr_description} },
-#endif
   { XD_END }
 };
 
@@ -1802,7 +1953,9 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (iso2022);
 
 */
 
-/* @@#### NOTE: We should implement extended segments in compound text.
+/* NOTE: Extended segments in compound text are not implemented; ISO2022
+   decoding handles UTF-8 through the ESC % G / ESC % @ switches (see
+   ISO_ESC_2_5 above) rather than as a general segment mechanism.
 
    XFree86 uses ESC % G (ESC 0x25 0x47) to switch into UTF8 mode, and
    ESC % @ (ESC 0x25 0x40) to switch out.  X also defines a more general
@@ -1820,7 +1973,7 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (iso2022);
 
    According to emacs-unicode, (at least) the following names exist:
 
-  '(("big5-0" big5 2 (chinese-big5-1 chinese-big5-2))
+  '(("big5-0" big5 2 (chinese-big5))
     ("ISO8859-14" iso-8859-14 1 latin-iso8859-14)
     ("ISO8859-15" iso-8859-15 1 latin-iso8859-15))
 
@@ -2010,9 +2163,6 @@ reset_iso2022_decode (Lisp_Object coding_system,
 		      struct iso2022_coding_stream *data)
 {
   int i;
-#ifdef ENABLE_COMPOSITE_CHARS
-  unsigned_char_dynarr *old_composite_chars = data->composite_chars;
-#endif
 
   xzero (*data);
   
@@ -2026,13 +2176,6 @@ reset_iso2022_decode (Lisp_Object coding_system,
     }
   data->esc = ISO_ESC_NOTHING;
   data->register_right = 1;
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (old_composite_chars)
-    {
-      data->composite_chars = old_composite_chars;
-      Dynarr_reset (data->composite_chars);
-    }
-#endif
   data->ch = -1;
 }
 
@@ -2253,19 +2396,6 @@ parse_iso2022_esc (Lisp_Object codesys, struct iso2022_coding_stream *iso,
 
 	  /**** composite ****/
 
-#ifdef ENABLE_COMPOSITE_CHARS
-	case '0':
-	  iso->esc = ISO_ESC_START_COMPOSITE;
-	  *flags = (*flags & ISO_STATE_LOCK) |
-	    ISO_STATE_COMPOSITE;
-	  return 1;
-
-	case '1':
-	  iso->esc = ISO_ESC_END_COMPOSITE;
-	  *flags = (*flags & ISO_STATE_LOCK) &
-	    ~ISO_STATE_COMPOSITE;
-	  return 1;
-#else
 	case '0': case '1': case '2': case '3': case '4':
 	  /* We simply return a flag indicating that some composite
 	     escape was seen.  The caller will use the particular
@@ -2275,7 +2405,6 @@ parse_iso2022_esc (Lisp_Object codesys, struct iso2022_coding_stream *iso,
 	  iso->esc = ISO_ESC_START_COMPOSITE;
 	  *flags &= ISO_STATE_LOCK;
 	  return 1;
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 	  /**** directionality ****/
 
@@ -2574,18 +2703,11 @@ static Bytecount
 iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 		Bytecount n, unsigned_char_dynarr *dst)
 {
-#ifdef ENABLE_COMPOSITE_CHARS
-  unsigned_char_dynarr *real_dst = dst;
-#endif
   struct iso2022_coding_stream *data =
     CODING_STREAM_TYPE_DATA (str, iso2022);
   unsigned int flags  = data->flags;
   Bytecount orign = n;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (flags & ISO_STATE_COMPOSITE)
-    dst = data->composite_chars;
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   while (n--)
     {
@@ -2599,23 +2721,6 @@ iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 	    {
 	      switch (data->esc)
 		{
-#ifdef ENABLE_COMPOSITE_CHARS
-		case ISO_ESC_START_COMPOSITE:
-		  if (data->composite_chars)
-		    Dynarr_reset (data->composite_chars);
-		  else
-		    data->composite_chars = Dynarr_new (unsigned_char);
-		  dst = data->composite_chars;
-		  break;
-		case ISO_ESC_END_COMPOSITE:
-		  {
-		    Ichar emch = lookup_composite_char (Dynarr_begin (dst),
-							Dynarr_length (dst));
-		    dst = real_dst;
-		    Dynarr_add_ichar (dst, emch);
-		    break;
-		  }
-#else
 		case ISO_ESC_START_COMPOSITE:
 		  {
 		    if (charset_codepoint_to_dynarr
@@ -2624,7 +2729,6 @@ iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 		      DECODE_ERROR_OCTET (c, dst);
 		    break;
 		  }
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 		case ISO_ESC_LITERAL:
 		  DECODE_ADD_BINARY_CHAR (c, (Ibyte_dynarr *) dst);
@@ -2774,7 +2878,6 @@ iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 		  if (XCHARSET_OFFSET (charset, 1) >= 128)
 		    c2 += 128;
 
-#ifdef UNICODE_INTERNAL
                   if (XCODING_SYSTEM_ISO2022_ISO2022_PRESERVE (str->codesys))
 		    {
 		      if (EQ (charset, Vcharset_ascii))
@@ -2788,12 +2891,11 @@ iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 			}
 		    }
 		  else
-#endif /* UNICODE_INTERNAL */
 		    {
-		      /* @@#### Handle error differenly? Especially here! 
-			 This is the main place where we convert an
+		      /* This is the main place where we convert an
 			 ISO-2022-encoded char in a national charset to
-			 Unicode. */
+			 text; conversion failures use the private
+			 codepoint so the data survives the round trip. */
 		      charset_codepoint_to_dynarr
 			(charset, c1, c2, dst, CONVERR_USE_PRIVATE);
 		    }
@@ -2927,15 +3029,6 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
   unsigned int flags = data->flags;
   const Ibyte *srcend = src + n;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* flags for handling composite chars.  We do a little switcheroo
-     on the source while we're outputting the composite char. */
-  const Ibyte *saved_src = NULL;
-  const Ibyte *saved_srcend = NULL;
-  int in_composite = 0;
-
- back_to_square_n:
-#endif
   while (src < srcend)
     {
       Ibyte c = *src;
@@ -3022,8 +3115,8 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 		}
 	    }
 
-	  /* Also ASCII and Control-1.
-	     @@#### Do we really want to do this? */
+	  /* Also ASCII and Control-1; these are ISO2022-compatible by
+	     construction and must always be encodable. */
 	  if (NILP (charset) &&
 	      ichar_to_one_charset_codepoint (ich, Vcharset_ascii, &c1, &c2))
 	    charset = Vcharset_ascii;
@@ -3036,7 +3129,8 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	  if (NILP (charset))
 	    {
 	      /* Then try any ISO2022-compatible charset */
-	      /* @@#### current_buffer dependency */
+	      /* Just-in-time Ichar allocation is scoped to
+		 current_buffer. */
 	      buffer_filtered_ichar_to_charset_codepoint
 		(ich, current_buffer, charset_iso2022_compatible,
 		 &charset, &c1, &c2, CONVERR_FAIL);
@@ -3064,32 +3158,6 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 
 	  else if (EQ (charset, Vcharset_composite))
 	    {
-#ifdef ENABLE_COMPOSITE_CHARS
-	      if (in_composite)
-		{
-		  /* #### Bother! We don't know how to
-		     handle this yet. */
-		  handle_standard_encoding_error (str, src, dst);
-		}
-	      else
-		{
-		  Ichar emch =
-		    charset_codepoint_to_ichar
-		    (Vcharset_composite, c1, c2, CONVERR_FAIL);
-		  if (emch >= 0)
-		    {
-		      Lisp_Object lstr =
-			composite_char_string (emch);
-		      saved_src = src;
-		      saved_srcend = srcend;
-		      in_composite = 1;
-		      src = XSTRING_DATA (lstr);
-		      srcend = src + XSTRING_LENGTH (lstr);
-		      Dynarr_add (dst, ISO_CODE_ESC);
-		      Dynarr_add (dst, '0'); /* start composing */
-		    }
-		}
-#else /* not ENABLE_COMPOSITE_CHARS */
 	      c2 &= 127;
 	      if (c2 >= 32 && c2 <= 36) /* Someone might have stuck in
 					   something else */
@@ -3097,7 +3165,6 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 		  Dynarr_add (dst, ISO_CODE_ESC);
 		  Dynarr_add (dst, c2 - 32 + '0');
 		}
-#endif /* (not) ENABLE_COMPOSITE_CHARS */
 	    }
 
 	  /* ---------------------------------------------------- */
@@ -3105,14 +3172,10 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	  /* ---------------------------------------------------- */
 
 	  /* If no ISO2022-compatible charset found, we must encode as
-	     UTF-8 */
-	  else if (NILP (charset) ||
-		   /* This happens when non-Unicode-internal and the
-		      character is stored in the buffer using an
-		      encodable but non-ISO2022-compatible charset,
-		      e.g. jit-ucs-charset-0 */
-		   (!NILP (charset) &&
-		    !charset_iso2022_compatible (charset)))
+	     UTF-8.  The filtered lookup above returns either nil or a
+	     charset that passes `charset_iso2022_compatible', so nil is
+	     the only case that reaches here. */
+	  else if (NILP (charset))
 	    {
 	      /* If the character set is to be encoded as UTF-8, the
 		 escape is always the same. */
@@ -3255,17 +3318,6 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	}
     }
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (in_composite)
-    {
-      src = saved_src;
-      srcend = saved_srcend;
-      in_composite = 0;
-      Dynarr_add (dst, ISO_CODE_ESC);
-      Dynarr_add (dst, '1'); /* end composing */
-      goto back_to_square_n; /* Wheeeeeeeee ..... */
-    }
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   if (str->st.eof)
     {
@@ -3429,35 +3481,6 @@ iso2022_putprop (Lisp_Object codesys,
   return 1;
 }
 
-#ifdef ENABLE_COMPOSITE_CHARS
-
-static void
-iso2022_copy_coding_stream (void *dst, void *src)
-{
-  struct iso2022_coding_stream *dstdata = (struct iso2022_coding_stream *) dst;
-  struct iso2022_coding_stream *srcdata = (struct iso2022_coding_stream *) src;
-
-  if (srcdata->composite_chars)
-    {
-      dstdata->composite_chars = Dynarr_new (unsigned_char);
-      Dynarr_copy (dstdata->composite_chars, srcdata->composite_chars);
-    }
-}
-
-static void
-iso2022_finalize_coding_stream (struct coding_stream *str)
-{
-  struct iso2022_coding_stream *data =
-    CODING_STREAM_TYPE_DATA (str, iso2022);
-
-  if (data->composite_chars)
-    {
-      Dynarr_free (data->composite_chars);
-      data->composite_chars = 0;
-    }
-}
-
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 static void
 iso2022_init (Lisp_Object codesys)
@@ -3868,111 +3891,6 @@ iso2022_finalize_detection_state (struct detection_state *st)
 }
 
 
-/************************************************************************/
-/*                               CCL methods                            */
-/************************************************************************/
-
-/* Converter written in CCL. */
-
-struct ccl_coding_system
-{
-  /* For a CCL coding system, these specify the CCL programs used for
-     decoding (input) and encoding (output). */
-  Lisp_Object decode;
-  Lisp_Object encode;
-};
-
-#define CODING_SYSTEM_CCL_DECODE(codesys) \
-  (CODING_SYSTEM_TYPE_DATA (codesys, ccl)->decode)
-#define CODING_SYSTEM_CCL_ENCODE(codesys) \
-  (CODING_SYSTEM_TYPE_DATA (codesys, ccl)->encode)
-#define XCODING_SYSTEM_CCL_DECODE(codesys) \
-  CODING_SYSTEM_CCL_DECODE (XCODING_SYSTEM (codesys))
-#define XCODING_SYSTEM_CCL_ENCODE(codesys) \
-  CODING_SYSTEM_CCL_ENCODE (XCODING_SYSTEM (codesys))
-
-struct ccl_coding_stream
-{
-  /* state of the running CCL program */
-  struct ccl_program ccl;
-};
-
-static const struct memory_description ccl_coding_system_description[] = {
-  { XD_LISP_OBJECT, portable_offsetof (struct ccl_coding_system, decode) },
-  { XD_LISP_OBJECT, portable_offsetof (struct ccl_coding_system, encode) },
-  { XD_END }
-};
-
-static const struct memory_description ccl_coding_stream_description[] = {
-  { XD_BLOCK_ARRAY, portable_offsetof (struct ccl_coding_stream, ccl),
-    1, { &ccl_program_description } },
-  { XD_END }
-};
-
-DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (ccl);
-
-static Bytecount
-ccl_convert (struct coding_stream *str, const unsigned char *src,
-	     Bytecount n, unsigned_char_dynarr *dst)
-{
-  struct ccl_coding_stream *data =
-    CODING_STREAM_TYPE_DATA (str, ccl);
-  Bytecount orign = n;
-
-  data->ccl.last_block = str->st.eof;
-  /* When applying a CCL program to a stream, SRC must not be NULL -- this
-     is a special signal to the driver that read and write operations are
-     not allowed.  The code does not actually look at what SRC points to if
-     N == 0.
-     */
-  ccl_driver (&data->ccl, src ? src : (const unsigned char *) "",
-	      /* @@#### current_buffer dependency */
-	      current_buffer, dst, n, 0,
-	      str->direction == CODING_DECODE ? CCL_MODE_DECODING :
-	      CCL_MODE_ENCODING);
-  return orign;
-}
-
-static void
-ccl_init_coding_stream (struct coding_stream *str)
-{
-  struct ccl_coding_stream *data =
-    CODING_STREAM_TYPE_DATA (str, ccl);
-
-  setup_ccl_program (&data->ccl,
-		     str->direction == CODING_DECODE ?
-		     XCODING_SYSTEM_CCL_DECODE (str->codesys) :
-		     XCODING_SYSTEM_CCL_ENCODE (str->codesys));
-}
-
-static void
-ccl_init (Lisp_Object codesys)
-{
-  XCODING_SYSTEM_CCL_DECODE (codesys) = Qnil;
-  XCODING_SYSTEM_CCL_ENCODE (codesys) = Qnil;
-}
-
-static int
-ccl_putprop (Lisp_Object codesys, Lisp_Object key, Lisp_Object value)
-{
-  if (EQ (key, Qdecode))
-    XCODING_SYSTEM_CCL_DECODE (codesys) = get_ccl_program (value);
-  else if (EQ (key, Qencode))
-    XCODING_SYSTEM_CCL_ENCODE (codesys) = get_ccl_program (value);
-  return 1;
-}
-
-static Lisp_Object
-ccl_getprop (Lisp_Object coding_system, Lisp_Object prop)
-{
-  if (EQ (prop, Qdecode))
-    return XCODING_SYSTEM_CCL_DECODE (coding_system);
-  else if (EQ (prop, Qencode))
-    return XCODING_SYSTEM_CCL_ENCODE (coding_system);
-  else
-    return Qunbound;
-}
-
 
 /************************************************************************/
 /*                             Initialization                           */
@@ -3988,7 +3906,6 @@ syms_of_mule_coding (void)
 
   DEFSYMBOL (Qbig5);
   DEFSYMBOL (Qshift_jis);
-  DEFSYMBOL (Qccl);
   DEFSYMBOL (Qmultibyte);
 
   DEFSYMBOL (Qcharset_g0);
@@ -4024,6 +3941,8 @@ coding_system_type_create_mule_coding (void)
   INITIALIZE_CODING_SYSTEM_TYPE_WITH_DATA (multibyte);
   CODING_SYSTEM_HAS_METHOD (multibyte, convert);
   CODING_SYSTEM_HAS_METHOD (multibyte, init_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (multibyte, finalize_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (multibyte, copy_coding_stream);
   CODING_SYSTEM_HAS_METHOD (multibyte, init);
   CODING_SYSTEM_HAS_METHOD (multibyte, putprop);
   CODING_SYSTEM_HAS_METHOD (multibyte, getprop);
@@ -4033,10 +3952,6 @@ coding_system_type_create_mule_coding (void)
   INITIALIZE_CODING_SYSTEM_TYPE_WITH_DATA (iso2022);
   CODING_SYSTEM_HAS_METHOD (iso2022, convert);
   CODING_SYSTEM_HAS_METHOD (iso2022, init_coding_stream);
-#ifdef ENABLE_COMPOSITE_CHARS
-  CODING_SYSTEM_HAS_METHOD (iso2022, finalize_coding_stream);
-  CODING_SYSTEM_HAS_METHOD (iso2022, copy_coding_stream);
-#endif /* ENABLE_COMPOSITE_CHARS */
   CODING_SYSTEM_HAS_METHOD (iso2022, init);
   CODING_SYSTEM_HAS_METHOD (iso2022, print);
   CODING_SYSTEM_HAS_METHOD (iso2022, finalize);
@@ -4052,17 +3967,13 @@ coding_system_type_create_mule_coding (void)
   INITIALIZE_DETECTOR_CATEGORY (iso2022, iso_8_2);
   INITIALIZE_DETECTOR_CATEGORY (iso2022, iso_lock_shift);
 
-  INITIALIZE_CODING_SYSTEM_TYPE_WITH_DATA (ccl);
-  CODING_SYSTEM_HAS_METHOD (ccl, convert);
-  CODING_SYSTEM_HAS_METHOD (ccl, init);
-  CODING_SYSTEM_HAS_METHOD (ccl, init_coding_stream);
-  CODING_SYSTEM_HAS_METHOD (ccl, putprop);
-  CODING_SYSTEM_HAS_METHOD (ccl, getprop);
 
   INITIALIZE_CODING_SYSTEM_TYPE_WITH_DATA (shift_jis);
   CODING_SYSTEM_HAS_METHOD (shift_jis, convert);
   CODING_SYSTEM_HAS_METHOD (shift_jis, init);
   CODING_SYSTEM_HAS_METHOD (shift_jis, init_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (shift_jis, finalize_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (shift_jis, copy_coding_stream);
 
   INITIALIZE_DETECTOR (shift_jis);
   DETECTOR_HAS_METHOD (shift_jis, detect);
@@ -4072,6 +3983,8 @@ coding_system_type_create_mule_coding (void)
   CODING_SYSTEM_HAS_METHOD (big5, convert);
   CODING_SYSTEM_HAS_METHOD (big5, init);
   CODING_SYSTEM_HAS_METHOD (big5, init_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (big5, finalize_coding_stream);
+  CODING_SYSTEM_HAS_METHOD (big5, copy_coding_stream);
 
   INITIALIZE_DETECTOR (big5);
   DETECTOR_HAS_METHOD (big5, detect);

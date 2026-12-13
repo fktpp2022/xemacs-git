@@ -996,10 +996,11 @@ x_keysym_to_character (KeySym keysym)
       return make_char ((Ichar) keysym);
     }
 
-  /* @@#### Add support for 0xFE?? and 0xFF?? keysyms
-
-     See http://www.cl.cam.ac.uk/~mgk25/ucs/keysyms.txt
- */
+  /* 0xFE?? and 0xFF?? keysyms (the Unicode-style encodings from
+     http://www.cl.cam.ac.uk/~mgk25/ucs/keysyms.txt) are not handled.
+     Below we do handle the 0x0100vvvv legacy national-charset keysyms
+     (via the switch) and the 0x01000000-0x0110FFFF direct-Unicode
+     keysyms. */
 
   /* Markus Kuhn's spec says keysyms in the range #x01000100 to #x0110FFFF
      and only those should correspond directly to Unicode code points, in
@@ -1123,9 +1124,9 @@ x_keysym_to_character (KeySym keysym)
                          CONVERR_SUCCEED));
 
 /* These are supported by x-init.el/compose.el, but only for combined
-   characters that have existing Unicode code points.  Once we support
-   composed characters (once ENABLE_COMPOSITE_CHARS works), this should be
-   generalized.
+   characters that have existing Unicode code points.  Composite
+   characters are disabled permanently (ADR 0006), so this mapping is
+   not generalized further.
 
 0xfe50   U0300   f   # dead_grave
 0xfe51   U0301   f   # dead_acute

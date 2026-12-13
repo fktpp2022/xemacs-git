@@ -903,7 +903,6 @@ char_table_hash (Lisp_Object obj, int depth, Boolint equalp)
   /* Don't bother trying to hash higher stuff if there is none. */
   if (XCHAR_TABLE_LEVELS (obj) > 1)
     {
-#ifdef UNICODE_INTERNAL
       /* #### We should really hash less in some of the higher realms but try
 	 to get at least one value from each of the defined Unicode ranges.
 	 Note that we cannot do charset lookups like we do below for old-Mule
@@ -926,46 +925,6 @@ char_table_hash (Lisp_Object obj, int depth, Boolint equalp)
       for (ch = 0xAC00; ch <= 0xD7AF; ch += 791)
 	hashval = HASH2 (hashval, hash_raw_chartab_val (ch, obj, depth,
 							equalp));
-#else
-/* 0xA1 is usually the first alphabetic character and differs across
-   charsets, whereas 0xA0 is no-break-space across many of them.
-   charset_codepoint_to_ichar_raw() can't fail because we are in non-
-   Unicode-internal. */
-#define FROB1(cs)							\
-  hashval = HASH2 (hashval,						\
-		   hash_raw_chartab_val (charset_codepoint_to_ichar_raw	\
-                                         (cs, 0, 0xA1), obj, depth, equalp))
-/* 0x3021 is the first CJK character in a number of different CJK charsets
-   and differs across them. */
-#define FROB2(cs)							\
-  hashval = HASH2 (hashval,						\
-		   hash_raw_chartab_val (charset_codepoint_to_ichar_raw	\
-				         (cs, 0x30, 0x21), obj, depth, equalp))
-      FROB1 (Vcharset_latin_iso8859_2);
-      FROB1 (Vcharset_latin_iso8859_3);
-      FROB1 (Vcharset_latin_iso8859_4);
-      FROB1 (Vcharset_thai_tis620);
-      FROB1 (Vcharset_arabic_iso8859_6);
-      FROB1 (Vcharset_greek_iso8859_7);
-      FROB1 (Vcharset_hebrew_iso8859_8);
-      FROB1 (Vcharset_katakana_jisx0201);
-      FROB1 (Vcharset_latin_jisx0201);
-      FROB1 (Vcharset_cyrillic_iso8859_5);
-      FROB1 (Vcharset_latin_iso8859_9);
-      FROB1 (Vcharset_latin_iso8859_15);
-      FROB1 (Vcharset_chinese_sisheng);
-      FROB2 (Vcharset_japanese_jisx0208_1978);
-      FROB2 (Vcharset_chinese_gb2312);
-      FROB2 (Vcharset_japanese_jisx0208);
-      FROB2 (Vcharset_korean_ksc5601);
-      FROB2 (Vcharset_japanese_jisx0212);
-      FROB2 (Vcharset_chinese_cns11643_1);
-      FROB2 (Vcharset_chinese_cns11643_2);
-      FROB2 (Vcharset_chinese_big5_1);
-      FROB2 (Vcharset_chinese_big5_2);
-#undef FROB1
-#undef FROB2
-#endif /* MULE */
     }
   return hashval;
 }
@@ -1544,7 +1503,6 @@ put_char_table_range (Lisp_Object table, struct chartab_range *range,
     case CHARTAB_RANGE_CHARSET:
       get_charset_limits (range->charset, &l1, &l2, &h1, &h2);
     iterate_charset:
-#ifdef UNICODE_INTERNAL
       {
 	int i, j;
 
@@ -1559,18 +1517,6 @@ put_char_table_range (Lisp_Object table, struct chartab_range *range,
 	    }
 	break;
       }
-#else /* not UNICODE_INTERNAL */
-      {
-	/* Under old-Mule, the characters in a charset row all exist and
-	   are contiguous.  The characters in a charset are contiguous
-	   but with gaps in them; however, that's not an issue here. */
-	Ichar from = charset_codepoint_to_ichar_raw (range->charset, l1, l2);
-	Ichar to = charset_codepoint_to_ichar_raw (range->charset, h1, h2);
-	text_checking_assert (from >= 0);
-	text_checking_assert (to >= 0);
-	put_char_table (table, from, to, val);
-      }
-#endif /* (not) UNICODE_INTERNAL */
     }
 
   if (ct->type == CHAR_TABLE_TYPE_SYNTAX)
@@ -1696,7 +1642,6 @@ map_char_table (Lisp_Object table,
     case CHARTAB_RANGE_CHARSET:
       get_charset_limits (range->charset, &l1, &l2, &h1, &h2);
     iterate_charset:
-#ifdef UNICODE_INTERNAL
       {
 	int i, j;
 
@@ -1721,21 +1666,6 @@ map_char_table (Lisp_Object table,
 	    }
 	break;
       }
-#else /* not UNICODE_INTERNAL */
-      {
-	/* Under old-Mule, the characters in a charset row all exist and
-	   are contiguous.  The characters in a charset are contiguous
-	   but with gaps in them; however, that's not an issue here. */
-	Ichar from = charset_codepoint_to_ichar_raw (range->charset, l1, l2);
-	Ichar to = charset_codepoint_to_ichar_raw (range->charset, h1, h2);
-	text_checking_assert (from >= 0);
-	text_checking_assert (to >= 0);
-	return map_chartab_table_0 (XCHAR_TABLE_TABLE (table),
-				    XCHAR_TABLE_LEVELS (table),
-				    0, min (from, maxval), min (to, maxval),
-				    table, fn, arg, &rainj);
-      }
-#endif /* (not) UNICODE_INTERNAL */
 
     default:
       ABORT ();
@@ -2262,14 +2192,7 @@ word_boundary_p (struct buffer *buf, Ichar c1, Ichar c2)
   int default_result;
   Lisp_Object table = buf->category_table;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (COMPOSITE_CHAR_P (c1))
-    c1 = cmpchar_component (c1, 0, 1);
-  if (COMPOSITE_CHAR_P (c2))
-    c2 = cmpchar_component (c2, 0, 1);
-#endif
 
-  /* @@#### fix me */
   if (EQ (buffer_ichar_charset_obsolete_me_baby (buf, c1),
 	  buffer_ichar_charset_obsolete_me_baby (buf, c2)))
     {

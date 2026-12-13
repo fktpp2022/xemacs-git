@@ -69,7 +69,6 @@
    (set-default-unicode-precedence-list
     `(ascii control-1 latin-iso8859-1
       latin/list iso8859
-      ,@(when (not (featurep 'unicode-internal)) '(jit-ucs-charset-0))
       windows-glyph-list-4
       japanese-kanji/list
       chinese-gb-env/list
@@ -238,8 +237,7 @@ Standard encoding for representing UTF-8 under MS Windows."
   ;; characters are basically European characters, we want them displayed with
   ;; European fonts.  So create a special charset `windows-glyph-list-4' that
   ;; we put higher in the default Unicode precedence list than any Asian
-  ;; charsets. (Under old-Mule, these characters will also end up in
-  ;; jit-ucs-charset-0, which likewise we put higher than the Asian charsets.)
+  ;; charsets.
   ;; 
   (loop for (ucs ascii-or-latin-1)
     in '((#x2013 ?-) ;; U+2013 EN DASH
@@ -337,34 +335,23 @@ Standard encoding for representing UTF-8 under MS Windows."
     with codepoint = #x80
     with syntax-table = (standard-syntax-table)
     do
-    ;; Under old-Mule, the call to `decode-char' creates jit-ucs-charset-0
-    ;; entries because it is run at dump time, before we create any charsets
-    ;; containing Asian characters, or more specifically before we load the
-    ;; Unicode mapping tables for the Asian-character charsets, which currently
-    ;; happens at charset creation time. (That happens in mule-charset.el.) It
-    ;; doesn't matter whether we move the call to (set-unicode-conversion code
-    ;; 'windows-glyph-list-4 ...) before the call to `decode-char', because
-    ;; windows-glyph-list-4, being size 128, is a non-encodable charset.  By
-    ;; putting jit-ucs-charset-0 above the Asian charsets, we ensure that the
-    ;; properties of jit-ucs-charset-0 determine how the characters are
-    ;; represented.
-    ;;
-    ;; Under Unicode-internal, we get the same behavior by putting
-    ;; windows-glyph-list-4 before the Asian charsets.
-    ;;
+    ;; windows-glyph-list-4 is placed before the Asian charsets in the
+    ;; precedence list so its properties determine how these characters
+    ;; are represented; a character decoded here must come out as
+    ;; windows-glyph-list-4.
     (set-unicode-conversion ucs 'windows-glyph-list-4 codepoint)
     (setq decoded (decode-char 'ucs ucs))
     (assert (memq (declare-fboundp (char-charset decoded))
-		  '(jit-ucs-charset-0 windows-glyph-list-4))
+		  '(windows-glyph-list-4))
 	    nil "Unexpected Unicode decoding behavior, actual charset=%s.  "
 	    (char-charset decoded))
     (incf codepoint)
     (modify-syntax-entry decoded (string (char-syntax ascii-or-latin-1))
 			 syntax-table)))
 
-;; Create all the Unicode error sequences, normally as jit-ucs-charset-0
-;; characters starting at U+200000 (which isn't a valid Unicode code
-;; point). Make them available to user code. 
+;; Create all the Unicode error sequences as characters at U+200000
+;; onwards (which isn't a valid Unicode code point).  Make them
+;; available to user code. 
 (defvar unicode-error-default-translation-table
   (loop 
     with char-table = (make-char-table 'generic)

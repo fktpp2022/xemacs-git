@@ -58,26 +58,15 @@ REASON is nil or a string describing the failure (not required).
   Lisp_Object string_foo = make_string (int_foo, sizeof (int_foo) - 1);
 
   Extbyte ext_latin[]  = "f\372b\343\340";
-#ifdef UNICODE_INTERNAL
-  /* Internal encoding differs between Unicode-internal (UTF-8) and
-     old-Mule */
+  /* Internal encoding is UTF-8 */
   Ibyte int_latin1[] = "f\303\272b\303\243\303\240";
   Ibyte int_latin2[] = "f\303\272b\304\203\305\225";
-#else /* not UNICODE_INTERNAL */
-  Ibyte int_latin1[] = "f\201\372b\201\343\201\340";
-  Ibyte int_latin2[] = "f\202\372b\202\343\202\340";
-#endif /* (not) UNICODE_INTERNAL */
-#ifdef UNICODE_INTERNAL
   /* We also have differences when rendering Latin-1 text in Latin-2 or
      vice-versa.  Unicode-internal unifies Latin-1 \372 (#xFA) and Latin-2
      \372 (#xFA) because they both correspond to the same Unicode value
      (\372 (#xFA), u with an acute accent) */
   Extbyte ext_latin12[]= "f\372b\033-A\343\340\033-B";
   Extbyte ext_untranslatable[]  = "f\372b??";
-#else
-  Extbyte ext_latin12[]= "f\033-A\372b\343\340\033-B";
-  Extbyte ext_untranslatable[]  = "f?b??";
-#endif
   Lisp_Object string_latin2 = make_string (int_latin2, sizeof (int_latin2) - 1);
   Lisp_Object opaque_latin  = make_opaque (ext_latin,  sizeof (ext_latin) - 1);
   Lisp_Object opaque0_latin = make_opaque (ext_latin,  sizeof (ext_latin));
@@ -93,11 +82,6 @@ REASON is nil or a string describing the failure (not required).
   GCPRO5 (string, opaque, conversion_result, opaque_dos, string_foo);
   NGCPRO4 (string_latin2, opaque_latin, opaque0_latin, string_latin1);
 
-#ifndef UNICODE_INTERNAL
-  /* Check to make sure no one changed the internal charset ID's on us */
-  assert (XFIXNUM (Fcharset_id (Vcharset_latin_iso8859_1)) == int_latin1[1]);
-  assert (XFIXNUM (Fcharset_id (Vcharset_latin_iso8859_2)) == int_latin2[1]);
-#endif
 
   /* Check for expected strings before and after conversion. */
 

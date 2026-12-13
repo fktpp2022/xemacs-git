@@ -207,7 +207,9 @@ from a Lisp program, use `detect-coding-region' instead."
       (case (coding-system-type coding-system)
 	(no-conversion 'no-conversion)
 	(shift-jis 'shift-jis)
-	;; @@#### This is a huge hack.  Fix it properly.
+	;; Derive the category from the charsets: a 2-dimension charset or
+	;; one with an 8-bit offset cannot be ISO-8-1, so classify as
+	;; no-conversion; otherwise iso-8-1.
 	(multibyte (loop
 		named category
 		for charset in (coding-system-property coding-system

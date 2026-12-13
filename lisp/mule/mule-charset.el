@@ -135,11 +135,6 @@ Only left-to-right is currently implemented."
 
 (make-obsolete 'set-charset-registry 'set-charset-registries)
 
-(defun charset-ccl-program (charset)
-  "Return the CCL program of CHARSET.
-See `make-charset'."
-  (charset-property charset 'ccl-program))
-
 (defun charset-bytes (charset)
   "Useless in XEmacs, returns 1."
    1)
@@ -170,8 +165,6 @@ characters in CHARSET."
 ;;;; Define setf methods for all settable Charset properties
 
 (defsetf charset-registry    set-charset-registry)
-(defsetf charset-ccl-program set-charset-ccl-program)
-(defsetf charset-ccl-program set-charset-ccl-program)
 (defsetf charset-registries  set-charset-registries)
 
 ;;; FSF compatibility functions
@@ -209,8 +202,8 @@ If POS is out of range, the value is nil."
 
 (defun make-translation-table (&rest args)
   "Make a translation table from arguments.
-A translation table is a char table intended for character translation
-in CCL programs.
+A translation table is a char table intended for character
+translation.
 
 Each argument is a list of elemnts of the form (FROM . TO), where FROM
 is a character to be translated to TO.
@@ -297,7 +290,7 @@ character, say TO-ALT, FROM is also translated to TO-ALT."
 (defun define-translation-table (symbol &rest args)
   "Define SYMBOL as the name of translation table made by ARGS.
 This sets up information so that the table can be used for
-translations in a CCL program.
+character translations.
 
 If the first element of ARGS is a translation table, just define SYMBOL to
 name it.  (Note that this function does not bind SYMBOL.)
@@ -854,10 +847,6 @@ This is intended to be called from `make-charset'."
 
 ;; misc
 
-(unless (featurep 'unicode-internal)
-  (define-charset-tag 'jit
-    :doc-string
-"Just-in-time (JIT) charsets used for holding undefined Unicode characters."))
 (define-charset-tag 'internal
   :doc-string
 "Charsets used for internal purposes.  Generally should be left alone.")
@@ -913,8 +902,7 @@ This is intended to be called from `make-charset'."
 ;; chinese-cns11643-5 "CNS11643.1992-5"
 ;; chinese-cns11643-6 "CNS11643.1992-6"
 ;; chinese-cns11643-7 "CNS11643.1992-7"
-;; chinese-big5-1 "Big5"
-;; chinese-big5-2 "Big5"
+;; chinese-big5 "Big5"
 ;; chinese-sisheng "sisheng_cwnn"
 ;; vietnamese-viscii-lower "VISCII1.1"
 ;; vietnamese-viscii-upper "VISCII1.1"
@@ -964,38 +952,6 @@ This is intended to be called from `make-charset'."
 ;; opposite problem would exist for old-Mule, if this is still being
 ;; preserved.) ]]
 
-;; Here is one option for a more sensible keyword-based interface onto
-;; charset creation:
-
-;(defun* make-charset* (name short-name &key long-name doc-string dimension
-;		       offset chars direction registries columns graphic
-;		       final ccl-program unicode-map tags)
-;  "Make a charset.  This is an alternative interface to `make-charset'.
-;This interface uses keyword properties instead of a list of properties,
-;and takes a mandatory short-name parameter rather than a doc string.
-;NAME is a symbol, the charset's name.  SHORT-NAME is a string describing
-; the charset briefly, and will be used as the `short-name' property.
-;The keys :long-name, :doc-string, :dimension, :registries, :columns,
-; :graphic, :final, :ccl-program, and :unicode-map will be used to
-; set the associated charset properties.  If unspecified, :long-name defaults
-; to `short-name', and :doc-string defaults to :long-name."
-;  (setq long-name (or long-name short-name))
-;  (setq doc-string (or doc-string long-name))
-;  (make-charset name doc-string
-;		`(short-name ,short-name
-;		  long-name ,long-name
-;		  ,@(and dimension `(dimension ,dimension))
-;		  ,@(and offset `(offset ,offset))
-;		  ,@(and chars `(chars ,chars))
-;		  ,@(and direction `(direction ,direction))
-;		  ,@(and registries `(registries ,registries))
-;		  ,@(and columns `(columns ,columns))
-;		  ,@(and graphic `(graphic ,graphic))
-;		  ,@(and final `(final ,final))
-;		  ,@(and ccl-program `(ccl-program ,ccl-program))
-;		  ,@(and unicode-map `(unicode-map ,unicode-map))
-;		  ,@(and unicode-map `(tags ,tags))
-;		  )))
 
 (defun* make-128-byte-charset (name short-name &key long-name
 			       doc-string unicode-map tags)
@@ -1040,8 +996,6 @@ to `short-name', and :doc-string defaults to :long-name."
 (set-charset-tags 'ascii '(latin))
 (set-charset-tags 'control-1 '(control-chars))
 (set-charset-tags 'composite '(internal))
-(unless (featurep 'unicode-internal)
-  (set-charset-tags 'jit-ucs-charset-0 '(jit internal)))
 
 ;; Windows Glyph List 4
 (init-windows-glyph-list-4) ;; in unicode.el
@@ -1146,7 +1100,8 @@ French, and Finnish languages in addition.\"")
    short-name "Japanese (JISX0208.1978)"
    long-name "Japanese (JISX0208.1978): ISO-IR-42"
    registries ["jisx0208.1978-0" "jisc6226.1978-0"]
-   ;; @@#### FIXME This is not correct!!!!!!!!!!!!
+   ;; The 1978 variant shares the JIS0208 table with the 1983 charset;
+   ;; entries differing between the two standards map imperfectly.
    unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/JIS0208.TXT" nil nil nil ignore-first-column)
    tags (jis kanji japanese)
    ))
@@ -1179,32 +1134,30 @@ French, and Finnish languages in addition.\"")
    tags (jis kanji japanese)
    ))
 
-(when (featurep 'unicode-internal)
-  ;; We can support Shift-JIS directly.
-  (make-charset
-   'japanese-shift-jis
-   ;; You could imagine trying to declare this to be an "algorithmic" charset
-   ;; with indices shifted in a programmatic way from JIS X 0208:1997.
-   ;; However, besides being a lot of hassle for little gain (how many other
-   ;; such algorithmic charsets would there be?), I'm pretty sure that
-   ;; Shift-JIS adds at least a couple of characters not present in
-   ;; JIS X 0208:1997.
-   "Shift-JIS Japanese encoding of JIS X 0208:1997"
-   '(dimension 2
-     ;; See comments in mule-coding.c.
-     ;; First byte is in the range [80-9F], [E0-EF]; second byte is in the
-     ;; range [40-7E], [80-FC]
-     chars (112 189)
-     offset (128 64)
-     short-name "Japanese (Shift-JIS)"
-     long-name "Japanese (Shift-JIS)"
-     ;; @@#### FIXME This is the X registry; is it right?
-     registries ["sjis"]
-     unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/SHIFTJIS.TXT"
-		  #x8000)
-     tags (jis kanji japanese)
-     ))
-  )
+;; We can support Shift-JIS directly.
+(make-charset
+ 'japanese-shift-jis
+ ;; You could imagine trying to declare this to be an "algorithmic" charset
+ ;; with indices shifted in a programmatic way from JIS X 0208:1997.
+ ;; However, besides being a lot of hassle for little gain (how many other
+ ;; such algorithmic charsets would there be?), I'm pretty sure that
+ ;; Shift-JIS adds at least a couple of characters not present in
+ ;; JIS X 0208:1997.
+ "Shift-JIS Japanese encoding of JIS X 0208:1997"
+ '(dimension 2
+   ;; See comments in mule-coding.c.
+   ;; First byte is in the range [80-9F], [E0-EF]; second byte is in the
+   ;; range [40-7E], [80-FC]
+   chars (112 189)
+   offset (128 64)
+   short-name "Japanese (Shift-JIS)"
+   long-name "Japanese (Shift-JIS)"
+   ;; "sjis" is the X registry name this charset is exposed under.
+   registries ["sjis"]
+   unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/SHIFTJIS.TXT"
+                  #x8000)
+   tags (jis kanji japanese)
+   ))
 
 ;;;;;;;;;;;;;;;;;;;;; Chinese ;;;;;;;;;;;;;;;;;;;;
 
@@ -1272,53 +1225,19 @@ French, and Finnish languages in addition.\"")
 ;; in each disjoint set.  For us, we need to use the size of the range
 ;; [40, FE], which is 191.
 
-;; Old Mule situation; we can only handle up to 96x96 charsets.
-;; we split it into two charsets.  According to Ken Lunde's CJKV
-;; book, Big5 itself is split into "Big Five Level 1" (rows A1-C6)
-;; and "Big Five Level 2" (rows C9-F9), with the latter containing
-;; less used characters.  We split the same way then coerce the
-;; result into a 94x94 block.
-
-;; Since escape-quoted, used for byte-compiled files and auto-saves even on
-;; unicode-internal, is ISO 2022-based, it's not practical to switch, as Ben
-;; attempted to do, to a single Big5 charset for unicode-internal; doing this
-;; would mean byte-complied code from 21.4 would error on 21.5.
-
+;; Big5 is handled as one charset.
 (make-charset
- 'chinese-big5-1
- "Frequently used part (A141-C67F) of Big5 (Chinese traditional)"
+ 'chinese-big5
+ "Big5 (Chinese traditional)"
  '(dimension 2
-   chars 94
-   final ?0
-   graphic 0
-   short-name "Chinese traditional (Big5), L1"
-   long-name "Chinese traditional (Big5) (Level-1) A141-C67F"
+   chars (94 191)
+   offset (161 64)
+   short-name "Chinese traditional (Big5)"
+   long-name "Chinese traditional (Big5)"
    registries ["big5.eten-0"]
-   ;; no unicode map, see chinese-big5-2
-   tags (kanji traditional-chinese chinese/language)))
-
-(make-charset
- 'chinese-big5-2
- "Less frequently used part (C940-FEFE) of Big5 (Chinese traditional)"
- '(dimension 2
-   chars 94
-   final ?1
-   graphic 0
-   short-name "Chinese traditional (Big5), L2"
-   long-name "Chinese traditional (Big5) (Level-2) C940-FEFE"
-   registries ["big5.eten-0"]
-   ;; HACK HACK HACK!  The `big5' special flag tells the internal code
-   ;; in Fload_unicode_mapping_table() to take codepoints out of the
-   ;; Big5 table, convert them to a codepoint in a "fake" chinese-big5-1
-   ;; or chinese-big5-2, and store appropriately.  Hence, it actually
-   ;; ignores the name of the charset on which the property is set and
-   ;; always stores in the "right" place.  Correspondingly, we must set
-   ;; the property on big5-2, not 1, so that both charsets will be
-   ;; created by the time we initialize the map.
-   unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/BIG5.TXT"
-                nil nil nil big5)
-   tags (kanji traditional-chinese chinese/language)))
-
+   unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/BIG5.TXT")
+   tags (kanji traditional-chinese chinese/language)
+   ))
 ;;;;;;;;;;;;;;;;;;;;; Korean ;;;;;;;;;;;;;;;;;;;;
 
 (make-charset
@@ -1512,10 +1431,11 @@ French, and Finnish languages in addition.\"")
 ;;     mule-unicode-0100-24ff
 
 ;; built-in.  This is hack--and an incomplete hack at that--against the
-;; spirit and the letter of standard ISO 2022 character sets.  Instead of
-;; this, we have the jit-ucs-charset-N Mule character sets, created in
-;; unicode.c on encountering a Unicode code point that we don't recognise,
-;; and saved in ISO 2022 coding systems using the UTF-8 escape described in
-;; ISO-IR 196.
+;; spirit and the letter of standard ISO 2022 character sets.  Under
+;; unicode-internal (spec #208) no such charsets are needed on either
+;; side: every codepoint is a character natively, and unfamiliar
+;; codepoints in ISO 2022 files travel as the UTF-8 escape described in
+;; ISO-IR 196.  The just-in-time charsets the old-Mule representation
+;; created for this purpose are gone (#217).
 
 ;;; mule-charset.el ends here

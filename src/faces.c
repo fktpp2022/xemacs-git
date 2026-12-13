@@ -2087,28 +2087,6 @@ Used by the X11 platform font code for giving fallbacks; see
   return EQ (stage, Qinitial) ? Qt : Qnil;
 }
 
-#ifndef UNICODE_INTERNAL
-
-Lisp_Object Qjit_charset;
-
-DEFUN ("specifier-tag-jit-charset-p",
-       Fspecifier_tag_jit_charset_p,
-       1, 1, 0, /*
-Return t if and only if charset is an internal JIT charset.
-These are used for holding Unicode codepoints that don't have any
-equivalent as an encodable charset codepoint.
-
-Used by the X11 platform font code; see `define-specifier-tag'.  You
-shouldn't ever need to call this.
-*/
-       (charset))
-{
-  /* Used to take a stage and check that the stage was initial too. */
-  CHECK_CHARSET (charset);
-  return XCHARSET (charset)->jit_charset_p ? Qt : Qnil;
-}
-
-#endif /* not UNICODE_INTERNAL */
 
 
 
@@ -2146,10 +2124,6 @@ syms_of_faces (void)
   DEFSUBR (Fspecifier_tag_two_dimensional_p);
   DEFSUBR (Fspecifier_tag_initial_stage_p);
   DEFSUBR (Fspecifier_tag_final_stage_p);
-#ifndef UNICODE_INTERNAL
-  DEFSYMBOL (Qjit_charset);
-  DEFSUBR (Fspecifier_tag_jit_charset_p);
-#endif /* not UNICODE_INTERNAL */
 
   DEFSYMBOL (Qfacep);
   DEFSYMBOL (Qforeground);
@@ -2296,10 +2270,6 @@ complex_vars_of_faces (void)
   define_specifier_tag (Qfinal, Qnil,
 			intern ("specifier-tag-final-stage-p"));
 
-#ifndef UNICODE_INTERNAL
-  define_specifier_tag (Qjit_charset, Qnil,
-			intern ("specifier-tag-jit-charset-p"));
-#endif /* not UNICODE_INTERNAL */
 
   {
     Lisp_Object inst_list = Qnil;
@@ -2406,23 +2376,6 @@ complex_vars_of_faces (void)
 				build_cistring (*fontptr)),
 			 inst_list);
 
-#ifndef UNICODE_INTERNAL
-    /* We need to set the font for the JIT-ucs-charsets separately from the
-       final stage, since otherwise it picks up the two-dimensional
-       specification (see specifier-tag-two-dimensional-initial-stage-p
-       above). They also use Markus Kuhn's ISO 10646-1 fixed fonts for
-       redisplay. */
-#if !defined (HAVE_GTK)
-    inst_list =
-      Fcons
-      (Fcons
-       (list4 (device_symbol, Qjit_charset, Qinitial,
-	       Qx_coverage_instantiator),
-	build_ascstring
-	("-misc-fixed-medium-r-semicondensed--13-120-75-75-c-60-iso10646-1")),
-       inst_list);
-#endif /* not HAVE_GTK */
-#endif /* not UNICODE_INTERNAL */
 
 
 #if !defined (HAVE_GTK)

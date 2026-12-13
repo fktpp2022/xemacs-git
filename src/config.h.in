@@ -658,7 +658,6 @@ things are arranged in config.h.in.  In particular:
    the old Mule representation is used, which explicitly encodes the
    character set of the char (with the result that multiple characters map
    onto the same Unicode codepoint). */
-#undef UNICODE_INTERNAL
 
 /* Support X FontSets.  Evil, yes, but if we're going to make it go away
    by using faces in the menubar we should do so. */
@@ -1014,12 +1013,9 @@ extern "C" {
 
 /********************* Mule defines ******************/
 
-/* Algorithmic conversion tables are currently used only for the
-   Unicode-slop charsets for characters having no other representation in a
-   charset. */
-#ifndef UNICODE_INTERNAL
-#define ALLOW_ALGORITHMIC_CONVERSION_TABLES
-#endif
+/* The old-Mule-only algorithmic conversion tables are gone with the
+   old-Mule representation (ticket 217), so ALLOW_ALGORITHMIC_CONVERSION_TABLES
+   is never defined. */
 
 #ifdef HAVE_CANNA
 #  define CANNA_MULE

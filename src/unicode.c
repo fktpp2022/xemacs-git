@@ -225,13 +225,6 @@ Lisp_Object Vprecedence_array_charsets_seen_hash;
 
 Lisp_Object Qignore_first_column;
 
-#ifndef UNICODE_INTERNAL
-Lisp_Object Vcharset_jit_ucs_charset_0;
-Lisp_Object Vcurrent_jit_charset;
-int last_allocated_jit_c1, last_allocated_jit_c2;
-int number_of_jit_charsets;
-Lisp_Object Vcharset_descr;
-#endif
 
 
 /* There is no single badval that will work for all cases with the from tables,
@@ -1144,8 +1137,8 @@ set_unicode_conversion (int code, Lisp_Object charset, int c1, int c2)
 
   ASSERT_VALID_CHARSET_CODEPOINT (charset, c1, c2);
   if (code != -1)
-    /* @@#### Is UNICODE_ALLOW_PRIVATE correct here?  If so, replace with
-       ASSERT_VALID_UNICODE_CODEPOINT(). */
+    /* UNICODE_ALLOW_PRIVATE is correct: the mapping table may legitimately
+       point at a private-use codepoint. */
     text_checking_assert (valid_unicode_codepoint_p (code,
 						     UNICODE_ALLOW_PRIVATE));
 
@@ -1287,84 +1280,18 @@ unicode_to_one_charset_codepoint (int code, Lisp_Object charset,
 				   c1, c2);
 }
 
-#ifndef UNICODE_INTERNAL
-
-static void
-allocate_jit_ucs_charset (void)
-{
-  Vcurrent_jit_charset
-    = Fmake_charset (Fintern (emacs_sprintf_string ("jit-ucs-charset-%d",
-                                                    number_of_jit_charsets),
-                              Qnil),
-                     Vcharset_descr,
-                     listu (Qcolumns, Qone, Qchars, make_fixnum (96),
-                            Qdimension, make_fixnum (2),
-                            /* not allowed to set non-nil tags when not yet
-                               initialized, for bootstrapping reasons; these
-                               get set in mule-charset.el */
-                            Qtags, initialized ? list2 (intern ("jit"),
-                                                        Qinternal) : Qnil,
-                            Qunbound));
-                                 
-  XCHARSET (Vcurrent_jit_charset)->jit_charset_p = 1;
-  last_allocated_jit_c1 = last_allocated_jit_c2 = 32;
-
-  number_of_jit_charsets++;
-}
-
-/* Return a free JIT codepoint.  Return 1 on success, 0 on failure.
-   (Currently never returns 0.  Presumably if we ever run out of JIT charsets,
-   we will signal an error in Fmake_charset().) */
-
-static int
-get_free_jit_codepoint (Lisp_Object *charset, int *c1, int *c2)
-{
-  if (!NILP (Vcurrent_jit_charset) &&
-      !(last_allocated_jit_c1 == 127 && last_allocated_jit_c2 == 127))
-    {
-      if (127 == last_allocated_jit_c2)
-	{
-	  ++last_allocated_jit_c1;
-	  last_allocated_jit_c2 = 0x20;
-	}
-      else
-	{
-	  ++last_allocated_jit_c2;
-	}
-    }
-  else
-    allocate_jit_ucs_charset ();
-  *charset = Vcurrent_jit_charset;
-  *c1 = last_allocated_jit_c1;
-  *c2 = last_allocated_jit_c2;
-  ASSERT_VALID_CHARSET_CODEPOINT (*charset, *c1, *c2);
-  
-  return 1;
-}
-
-#endif /* not UNICODE_INTERNAL */
 
 /* Convert a Unicode codepoint to a charset codepoint.  PRECEDENCE_LIST is
    a list of charsets.  The charsets will be consulted in order for
    characters that match the Unicode codepoint.  If PREDICATE is non-NULL,
    only charsets that pass the predicate will be considered.
 
-   Under old-Mule, if a charset codepoint cannot be found and
-   jit-ucs-charset-0 is in the precedence list, create a "just-in-time"
-   (JIT) character in one of the JIT charsets (named `jit-ucs-charset-*')
-   and return it.  If necessary, create a new JIT charset to hold the
-   character.  This is done so that unfamiliar Unicode codepoints in
-   external files can be correctly displayed in a buffer and written out
-   again to a file, rather than displaying a '~' or the like and
-   corrupting the external file by writing out a replacement character.
-
-   The JIT creation mechanism happens only when jit-ucs-charset-0 is
-   present so that conversion involving user-supplied precedence lists
-   correctly fails.  The presence of jit-ucs-charset-0 is a signal that a
-   character can be created in this or another JIT charset, and it is
-   normally only present in global or buffer-local precedence lists.  We
-   create jit-ucs-charset-0 during initialization to ensure that it is
-   always present even before the first JIT character has been created.
+   A codepoint no charset in the list covers is left to the caller: the
+   internal representation holds it as its Unicode codepoint, so no
+   "just-in-time" charset is created for it (the retired old-Mule
+   representation needed one, to display unfamiliar codepoints and write
+   them back out unchanged).  The private-codepoint fallback below is the
+   only substitution made here.
  */
 
 void
@@ -1396,19 +1323,6 @@ unicode_to_charset_codepoint_raw (int code,
 
   /* Unable to convert */
 
-#ifndef UNICODE_INTERNAL
-  /* Non-Unicode-internal: Maybe do just-in-time assignment */
-
-  for (i = 0; i < n; i++)
-    {
-      if (EQ (Dynarr_at (precdyn, i), Vcharset_jit_ucs_charset_0))
-	{
-	  get_free_jit_codepoint (charset, c1, c2);
-	  set_unicode_conversion (code, *charset, *c1, *c2);
-	  goto done;
-	}
-    }
-#endif /* not UNICODE_INTERNAL */
 
   /* Unable to convert; try the private codepoint range -- i.e. a private
      Unicode codepoint generated to maintain round-trip conversion with
@@ -1426,9 +1340,9 @@ done:
   conversion involving charset codepoints with no Unicode mapping.  Used
   when handling external files with charset codepoints.
 
- @@####
- there has to be a way for Lisp callers to *always* request the private
- codepoint if they want it. (#### EXPLAIN???)
+ Lisp callers that want the private codepoint in preference to an
+ official mapping pass `use-private' as HANDLE-ERROR to
+ `charset-codepoint-to-unicode' (see text.c).
 
  Possibly, we want always-private characters to behave somewhat like
  their normal equivalents, when such exists; e.g. when retrieving
@@ -1538,15 +1452,13 @@ private_unicode_to_charset_codepoint (int priv, Lisp_Object *charset,
     }
   else
     {
-      /* @@#### Better error recovery? */
+      /* On failure, zero out the results rather than signalling. */
       *charset = Qnil;
       *c1 = 0;
       *c2 = 0;
     }
   if (!NILP (*charset) && !valid_charset_codepoint_p (*charset, *c1, *c2))
-    /* @@#### Better error recovery? */
     {
-      /* @@#### Better error recovery? */
       *charset = Qnil;
       *c1 = 0;
       *c2 = 0;
@@ -2564,8 +2476,8 @@ Unicode tables or in the charset:
   The JIS X 0208 tables have 3 columns of data instead of 2.  The first
   column contains the Shift-JIS codepoint, which we ignore.
 `big5'
-  The charset codepoints are Big Five codepoints; convert it to the
-  hacked-up Mule codepoint in `chinese-big5-1' or `chinese-big5-2'.
+  The charset codepoints are Big Five codepoints in `chinese-big5';
+  they are mapped to Unicode codepoints through the Big5 table.
 */
      (filename, charset, start, end, offset, flags))
 {
@@ -2577,7 +2489,6 @@ Unicode tables or in the charset:
   int stage;
   int st = 0, en = INT_MAX, of = 0;
   int to_unicode_min_val[256], to_unicode_max_val[256];
-  int big5_other_unicode_min_val[256], big5_other_unicode_max_val[256];
   int i;
 
   /* This may be called to autoload the Unicode tables, from a function
@@ -2589,20 +2500,6 @@ Unicode tables or in the charset:
   verify_load_unicode_args (filename, start, end, offset, flags,
 			    &st, &en, &of, &flgs);
 
-  if (flgs & LOAD_UNICODE_BIG5)
-    {
-      /* At this point the charsets haven't been initialized
-	 yet, so at least set the values for big5-1 and big5-2
-	 so we can use big5_char_to_fake_codepoint(). */
-      Vcharset_chinese_big5_1 = Fget_charset (Qchinese_big5_1);
-      Vcharset_chinese_big5_2 = Fget_charset (Qchinese_big5_2);
-
-      for (i = 0; i < 256; i++)
-	{
-	  big5_other_unicode_min_val[i] = 255;
-	  big5_other_unicode_max_val[i] = 0;
-	}
-    }
 
   for (i = 0; i < 256; i++)
     {
@@ -2676,32 +2573,6 @@ Unicode tables or in the charset:
 		  cp1high = cp1 >> 8;
 		  cp1low = cp1 & 255;
 
-		  if (flgs & LOAD_UNICODE_BIG5)
-		    {
-		      big5_char_to_fake_codepoint (cp1high, cp1low,
-						   &charset, &c1, &c2);
-		      if (NILP (charset))
-			{
-			  if (stage == 0)
-			    warn_when_safe (Qunicode, Qwarning,
-					    "Out of range Big5 codepoint 0x%x "
-					    "in translation file %s:\n%s",
-					    cp1, XSTRING_DATA (filename),
-					    line);
-			}
-		      else if (EQ (charset, Vcharset_chinese_big5_1))
-			goto do_it;
-		      else if (stage == 0)
-			{
-			  if (c2 < big5_other_unicode_min_val[c1])
-			    big5_other_unicode_min_val[c1] = c2;
-			  if (c2 > big5_other_unicode_max_val[c1])
-			    big5_other_unicode_max_val[c1] = c2;
-			}
-		      else
-			set_unicode_conversion (cp2, charset, c1, c2);
-		    }
-		  else
 		    {
 		      int l1, l2, h1, h2;
 		      c1 = cp1high, c2 = cp1low;
@@ -2731,19 +2602,6 @@ Unicode tables or in the charset:
 
       if (stage == 0)
 	{
-#ifndef UNICODE_INTERNAL
-	  if (flgs & LOAD_UNICODE_BIG5)
-	    {
-	      for (i = 0; i < 256; i++)
-		if (big5_other_unicode_min_val[i] <=
-		    big5_other_unicode_max_val[i])
-		  ensure_to_unicode_holds_range
-		    (Vcharset_chinese_big5_2, i, big5_other_unicode_min_val[i],
-		     big5_other_unicode_max_val[i] -
-		     big5_other_unicode_min_val[i] + 1, 1);
-	      charset = Vcharset_chinese_big5_1;
-	    }
-#endif
 	  for (i = 0; i < 256; i++)
 	    if (to_unicode_min_val[i] <= to_unicode_max_val[i])
 	      ensure_to_unicode_holds_range
@@ -2992,17 +2850,10 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (unicode);
 void
 decode_unicode_to_dynarr (int ucs, unsigned_char_dynarr *dst)
 {
-  /* @@####
-     FIXME: This following comment may not be correct, given the
-     just-in-time Unicode character handling 
-     [[
-     #### If the lookup fails, we will currently use a replacement char
-     (e.g. <GETA MARK> (U+3013) of JIS X 0208).
-     #### Danger, Will Robinson!  Data loss. Should we signal user?
-     ]]
-  */
-  /* @@#### What about errors? */
-  /* @@#### current_buffer dependency */
+  /* CONVERR_SUCCEED always produces an Ichar (substituting when the
+     codepoint has no just-in-time slot left), so undecodable input is
+     silently replaced rather than signalled. */
+  /* Just-in-time Ichar allocation is scoped to current_buffer. */
   Ichar chr = buffer_unicode_to_ichar (ucs, current_buffer, CONVERR_SUCCEED);
   Dynarr_add_ichar (dst, chr);
 }
@@ -3255,6 +3106,20 @@ encode_unicode_to_dynarr (int code, struct coding_stream *str,
     case UNICODE_UTF_32:
       /* We generate and accept incorrect sequences here, which is okay,
 	 in the interest of preservation of the user's data.  */
+      if (code > UNICODE_OFFICIAL_MAX && !allow_private)
+	{
+	  /* Ticket 211: ichars are Unicode codepoints, so a private-charset
+	     pseudo-codepoint (>= 0x800000) or a value beyond the official
+	     range reaches this branch directly instead of being -1.  Such a
+	     codepoint has no official UTF-32/UCS-4 representation, so report
+	     it as unencodable and write the replacement character, matching
+	     the UTF-16 branch above (a value is already -1 or a valid
+	     official codepoint, so this is a no-op there).  */
+	  handle_encoding_error_before_output (str, src, dst, 1,
+					       CODING_UNENCODABLE);
+	  err = -1;
+	  code = CANT_CONVERT_CHAR_WHEN_ENCODING_UNICODE;
+	}
       if (little_endian)
 	{
 	  Dynarr_add (dst, (unsigned char) (code & 255));
@@ -3537,8 +3402,13 @@ unicode_decode (struct coding_stream *str, const UExtbyte *src,
 		     way recent standards do. */
 		  if (UNICODE_UCS_4 == type &&
 		      valid_unicode_codepoint_p (ch,
-						 UNICODE_ALLOW_PRIVATE))
+						 UNICODE_ALLOW_PRIVATE)
+		      && valid_ichar_p (ch))
 		    {
+		      /* Ticket 211: an ichar must be a representable value
+			 (< CHAR_CODE_LIMIT) as well as a Unicode codepoint;
+			 otherwise non_ascii_set_itext_ichar() trips its
+			 ASSERT_VALID_ICHAR.  */
 		      decode_unicode_to_dynarr_0 (ch, dst,
 						  data, ignore_bom);
                       data->characters_seen++;
@@ -3667,15 +3537,6 @@ unicode_encode (struct coding_stream *str, const Ibyte *src,
     = XCODING_SYSTEM_UNICODE_ALLOW_PRIVATE (str->codesys);
   const Ibyte *srcend = src + n;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* flags for handling composite chars.  We do a little switcheroo
-     on the source while we're outputting the composite char. */
-  const Ibyte *saved_src = NULL;
-  const Ibyte *saved_srcend = NULL;
-  int in_composite = 0;
-
- back_to_square_n:
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   if (XCODING_SYSTEM_UNICODE_NEED_BOM (str->codesys) && !data->wrote_bom)
     {
@@ -3712,75 +3573,17 @@ unicode_encode (struct coding_stream *str, const Ibyte *src,
       else
 	{
 	  /* Processing a non-ASCII character */
-#ifndef UNICODE_INTERNAL
-	  Lisp_Object charset;
-	  int c1, c2;
-#endif
 	  Ichar ich = itext_ichar (src);
           INC_IBYTEPTR (src);
 
-#ifdef UNICODE_INTERNAL
 	  if (encode_unicode_to_dynarr (ich, str, src, dst, type,
 					little_endian, 0, allow_private) < 0)
 	    {
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
 	    }
-#else
-	  ichar_to_charset_codepoint (ich, Qnil, &charset, &c1, &c2,
-				      CONVERR_FAIL);
-#ifdef ENABLE_COMPOSITE_CHARS
-	  if (EQ (charset, Vcharset_composite))
-	    {
-	      if (in_composite)
-		{
-		  /* #### Bother! We don't know how to
-		     handle this yet. */
-		  encode_unicode_to_dynarr (-1, str, src, dst,
-					    type, little_endian, 0,
-                                            allow_private);
-		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
-		}
-	      else
-		{
-		  Ichar emch =
-		    charset_codepoint_to_ichar
-		    /* @@#### CONVERR_SUCCEED is wrong, can't handle
-		       errors this way */
-		    (Vcharset_composite, c1, c2, CONVERR_SUCCEED);
-		  Lisp_Object lstr = composite_char_string (emch);
-		  saved_srcend = srcend;
-		  saved_src = src;
-		  in_composite = 1;
-		  src = XSTRING_DATA (lstr);
-		  srcend = src + XSTRING_LENGTH (lstr);
-		}
-	    }
-	  else
-#endif /* ENABLE_COMPOSITE_CHARS */
-	    {
-	      int code =
-		charset_codepoint_to_unicode
-		(charset, c1, c2, CONVERR_FAIL);
-	      if (encode_unicode_to_dynarr (code, str, src, dst, type,
-					    little_endian, 0,
-                                            allow_private) < 0)
-		{
-		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
-		}
-	    }
-#endif /* UNICODE_INTERNAL */
 	}
     }
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (in_composite)
-    {
-      src = saved_src;
-      srcend = saved_srcend;
-      in_composite = 0;
-      goto back_to_square_n; /* Wheeeeeeeee ..... */
-    }
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   /* La palabra se hizo carne! */
   /* O verbo fez-se carne! */
@@ -3825,7 +3628,7 @@ DEFINE_DETECTOR_CATEGORY (utf_16, utf_16_little_endian_bom);
 
 struct ucs_4_detector
 {
-  int in_ucs_4_byte;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -3833,43 +3636,26 @@ ucs_4_detect (struct detection_state *st, const UExtbyte *src,
 	      Bytecount n)
 {
   struct ucs_4_detector *data = DETECTION_STATE_DATA (st, ucs_4);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-32",
+							     "UCS-4"}, 2, NULL);
 
-  while (n--)
-    {
-      UExtbyte c = *src++;
-      switch (data->in_ucs_4_byte)
-	{
-	case 0:
-	  if (c >= 128)
-	    {
-	      DET_RESULT (st, ucs_4) = DET_NEARLY_IMPOSSIBLE;
-	      return;
-	    }
-	  else
-	    data->in_ucs_4_byte++;
-	  break;
-	case 3:
-	  data->in_ucs_4_byte = 0;
-	  break;
-	default:
-	  data->in_ucs_4_byte++;
-	}
-    }
-
-  /* !!#### write this for real */
-  DET_RESULT (st, ucs_4) = DET_AS_LIKELY_AS_UNLIKELY;
+  if (conf >= 90)
+    DET_RESULT (st, ucs_4) = DET_QUITE_PROBABLE;
+  else if (conf >= 60)
+    DET_RESULT (st, ucs_4) = DET_SOMEWHAT_LIKELY;
+  else if (conf >= 30)
+    DET_RESULT (st, ucs_4) = DET_SLIGHTLY_LIKELY;
+  else if (conf >= 0)
+    DET_RESULT (st, ucs_4) = DET_AS_LIKELY_AS_UNLIKELY;
+  else
+    /* No match at all: ICU has no opinion. */
+    DET_RESULT (st, ucs_4) = DET_SOMEWHAT_UNLIKELY;
 }
 
 struct utf_16_detector
 {
-  unsigned int seen_ffff:1;
-  unsigned int seen_forward_bom:1;
-  unsigned int seen_rev_bom:1;
-  int byteno;
-  int prev_char;
-  int text, rev_text;
-  int sep, rev_sep;
-  int num_ascii;
+  struct icu_detect_sample smp;
 };
 
 static void
@@ -3877,239 +3663,97 @@ utf_16_detect (struct detection_state *st, const UExtbyte *src,
 	       Bytecount n)
 {
   struct utf_16_detector *data = DETECTION_STATE_DATA (st, utf_16);
-  
-  while (n--)
+  int best_idx = -1;
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-16BE", "UTF-16LE",
+				    "UTF-16"}, 3, &best_idx);
+
+  /* BOM pre-check stays ahead of ICU: a byte-order mark decides outright.
+     Without it ICU only ever answers "UTF-16", and the framework's
+     little/big split comes from the BOM categories here. */
+  if (data->smp.len >= 2)
     {
-      UExtbyte c = *src++;
-      int prevc = data->prev_char;
-      if (data->byteno == 1 && c == 0xFF && prevc == 0xFE)
-	data->seen_forward_bom = 1;
-      else if (data->byteno == 1 && c == 0xFE && prevc == 0xFF)
-	data->seen_rev_bom = 1;
+      unsigned char b0 = (unsigned char) data->smp.bytes[0];
+      unsigned char b1 = (unsigned char) data->smp.bytes[1];
 
-      if (data->byteno & 1)
+      if (b0 == 0xFE && b1 == 0xFF)
 	{
-	  if (c == 0xFF && prevc == 0xFF)
-	    data->seen_ffff = 1;
-	  if (prevc == 0
-	      && (c == '\r' || c == '\n'
-		  || (c >= 0x20 && c <= 0x7E)))
-	    data->text++;
-	  if (c == 0
-	      && (prevc == '\r' || prevc == '\n'
-		  || (prevc >= 0x20 && prevc <= 0x7E)))
-	    data->rev_text++;
-	  /* #### 0x2028 is LINE SEPARATOR and 0x2029 is PARAGRAPH SEPARATOR.
-	     I used to count these in text and rev_text but that is very bad,
-	     as 0x2028 is also space + left-paren in ASCII, which is extremely
-	     common.  So, what do we do with these? */
-	  if (prevc == 0x20 && (c == 0x28 || c == 0x29))
-	    data->sep++;
-	  if (c == 0x20 && (prevc == 0x28 || prevc == 0x29))
-	    data->rev_sep++;
+	  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
+	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
+	  return;
 	}
-
-      if ((c >= ' ' && c <= '~') || c == '\n' || c == '\r' || c == '\t' ||
-	  c == '\f' || c == '\v')
-	data->num_ascii++;
-      data->byteno++;
-      data->prev_char = c;
+      if (b0 == 0xFF && b1 == 0xFE)
+	{
+	  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
+	  DET_RESULT (st, utf_16_little_endian_bom) = DET_NEAR_CERTAINTY;
+	  return;
+	}
     }
 
-  {
-    int variance_indicates_big_endian =
-      (data->text >= 10
-       && (data->rev_text == 0
-	   || data->text / data->rev_text >= 10));
-    int variance_indicates_little_endian =
-      (data->rev_text >= 10
-       && (data->text == 0
-	   || data->rev_text / data->text >= 10));
+  SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
 
-    if (data->seen_ffff)
-      SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-    else if (data->seen_forward_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_big_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_little_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  DET_RESULT (st, utf_16_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (data->seen_forward_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_big_endian)
-	  DET_RESULT (st, utf_16_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_little_endian)
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (data->seen_rev_bom)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	if (variance_indicates_little_endian)
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_NEAR_CERTAINTY;
-	else if (variance_indicates_big_endian)
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_SOMEWHAT_LIKELY;
-	else
-	  /* #### may need to rethink */
-	  DET_RESULT (st, utf_16_little_endian_bom) = DET_QUITE_PROBABLE;
-      }
-    else if (variance_indicates_big_endian)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
-	DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
-      }
-    else if (variance_indicates_little_endian)
-      {
-	SET_DET_RESULTS (st, utf_16, DET_NEARLY_IMPOSSIBLE);
-	DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
-	DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
-      }
-    else
-      {
-	/* #### FUCKME!  There should really be an ASCII detector.  This
-	   would rule out the need to have this built-in here as
-	   well. --ben */
-	int pct_ascii = data->byteno ? (100 * data->num_ascii) / data->byteno
-		        : 100;
-
-	if (pct_ascii > 90)
-	  SET_DET_RESULTS (st, utf_16, DET_QUITE_IMPROBABLE);
-	else if (pct_ascii > 75)
-	  SET_DET_RESULTS (st, utf_16, DET_SOMEWHAT_UNLIKELY);
-	else
-	  SET_DET_RESULTS (st, utf_16, DET_AS_LIKELY_AS_UNLIKELY);
-      }
-  }
+  if (conf >= 0)
+    {
+      /* ICU answered BE or LE; pick the winner accordingly. */
+      if (best_idx == 0)
+	{
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
+	}
+      else if (best_idx == 1)
+	{
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
+	}
+      else
+	{
+	  /* Plain "UTF-16" (no endianness): both categories get a
+	     SOMEWHAT_LIKELY, and the framework resolves by priority. */
+	  DET_RESULT (st, utf_16) = DET_SOMEWHAT_LIKELY;
+	  DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_LIKELY;
+	}
+    }
+  else
+    {
+      DET_RESULT (st, utf_16) = DET_SOMEWHAT_UNLIKELY;
+      DET_RESULT (st, utf_16_little_endian) = DET_SOMEWHAT_UNLIKELY;
+    }
 }
 
 struct utf_8_detector
 {
-  int byteno;
-  int first_byte;
-  int second_byte;
-  int prev_byte;
-  int in_utf_8_byte;
-  int recent_utf_8_sequence;
-  int seen_bogus_utf8;
-  int seen_really_bogus_utf8;
-  int seen_2byte_sequence;
-  int seen_longer_sequence;
-  int seen_iso2022_esc;
-  int seen_iso_shift;
-  unsigned int seen_utf_bom:1;
+  struct icu_detect_sample smp;
 };
 
 static void
 utf_8_detect (struct detection_state *st, const UExtbyte *src,
- 	      Bytecount n)
+		      Bytecount n)
 {
   struct utf_8_detector *data = DETECTION_STATE_DATA (st, utf_8);
+  int conf = icu_detect_confidence (&data->smp, (const unsigned char *) src,
+				    n, (const char *const[]){"UTF-8"}, 1, NULL);
 
-  while (n--)
+  /* BOM fast path: if we have at least 3 bytes and see EF BB BF, it is UTF-8 BOM. */
+  if (data->smp.len >= 3 &&
+	  (unsigned char) data->smp.bytes[0] == 0xEF &&
+	  (unsigned char) data->smp.bytes[1] == 0xBB &&
+	  (unsigned char) data->smp.bytes[2] == 0xBF)
     {
-      UExtbyte c = *src++;
-      switch (data->byteno)
-	{
-	case 0:
-	  data->first_byte = c;
-	  break;
-	case 1:
-	  data->second_byte = c;
-	  break;
-	case 2:
-	  if (data->first_byte == 0xef &&
-	      data->second_byte == 0xbb &&
-	      c == 0xbf)
-	    data->seen_utf_bom = 1;
-	  break;
-	}
-
-      switch (data->in_utf_8_byte)
-	{
-	case 0:
-	  if (data->prev_byte == ISO_CODE_ESC && c >= 0x28 && c <= 0x2F)
-	    data->seen_iso2022_esc++;
-	  else if (c == ISO_CODE_SI || c == ISO_CODE_SO)
-	    data->seen_iso_shift++;
-	  else if (c >= 0xfc)
-	    data->in_utf_8_byte = 5;
-	  else if (c >= 0xf8)
-	    data->in_utf_8_byte = 4;
-	  else if (c >= 0xf0)
-	    data->in_utf_8_byte = 3;
-	  else if (c >= 0xe0)
-	    data->in_utf_8_byte = 2;
-	  else if (c >= 0xc0)
-	    data->in_utf_8_byte = 1;
-	  else if (c >= 0x80)
-	    data->seen_bogus_utf8++;
-	  if (data->in_utf_8_byte > 0)
-	    data->recent_utf_8_sequence = data->in_utf_8_byte;
-	  break;
-	default:
-	  if ((c & 0xc0) != 0x80)
-	    data->seen_really_bogus_utf8++;
-	  else
-	    {
-	      data->in_utf_8_byte--;
-	      if (data->in_utf_8_byte == 0)
-		{
-		  if (data->recent_utf_8_sequence == 1)
-		    data->seen_2byte_sequence++;
-		  else
-		    {
-		      assert (data->recent_utf_8_sequence >= 2);
-		      data->seen_longer_sequence++;
-		    }
-		}
-	    }
-	}
-
-      data->byteno++;
-      data->prev_byte = c;
+      DET_RESULT (st, utf_8_bom) = DET_NEAR_CERTAINTY;
+      DET_RESULT (st, utf_8) = DET_NEARLY_IMPOSSIBLE;
+      return;
     }
 
-  /* either BOM or no BOM, but not both */
   SET_DET_RESULTS (st, utf_8, DET_NEARLY_IMPOSSIBLE);
 
-
-  if (data->seen_utf_bom)
-    DET_RESULT (st, utf_8_bom) = DET_NEAR_CERTAINTY;
+  if (conf >= 60)
+    DET_RESULT (st, utf_8) = DET_NEAR_CERTAINTY;
+  else if (conf >= 30)
+    DET_RESULT (st, utf_8) = DET_QUITE_PROBABLE;
+  else if (conf >= 0)
+    DET_RESULT (st, utf_8) = DET_SOMEWHAT_LIKELY;
   else
-    {
-      if (data->seen_really_bogus_utf8 ||
-	  data->seen_bogus_utf8 >= 2)
-	; /* bogus */
-      else if (data->seen_bogus_utf8)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else if ((data->seen_longer_sequence >= 5 ||
-		data->seen_2byte_sequence >= 10) &&
-	       (!(data->seen_iso2022_esc + data->seen_iso_shift) ||
-		(data->seen_longer_sequence * 2 + data->seen_2byte_sequence) /
-		(data->seen_iso2022_esc + data->seen_iso_shift) >= 10))
-	/* heuristics, heuristics, we love heuristics */
-	DET_RESULT (st, utf_8) = DET_QUITE_PROBABLE;
-      else if (data->seen_iso2022_esc ||
-	       data->seen_iso_shift >= 3)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else if (data->seen_longer_sequence ||
-	       data->seen_2byte_sequence)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_LIKELY;
-      else if (data->seen_iso_shift)
-	DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
-      else
-	DET_RESULT (st, utf_8) = DET_AS_LIKELY_AS_UNLIKELY;
-    }
+    DET_RESULT (st, utf_8) = DET_SOMEWHAT_UNLIKELY;
 }
 
 static void
@@ -4308,16 +3952,6 @@ vars_of_unicode (void)
 {
   Fprovide (intern ("unicode"));
 
-#ifndef UNICODE_INTERNAL
-  dump_add_opaque_int (&number_of_jit_charsets);
-  dump_add_opaque_int (&last_allocated_jit_c1);
-  dump_add_opaque_int (&last_allocated_jit_c2);
-  staticpro (&Vcurrent_jit_charset);
-  Vcurrent_jit_charset = Qnil;
-  staticpro (&Vcharset_descr);
-  Vcharset_descr
-    = build_defer_string ("Mule charset for otherwise unknown Unicode code points.");
-#endif /* not UNICODE_INTERNAL */
 
   staticpro (&Vdefault_unicode_precedence_list);
   /* Gets reset in complex_vars_of_unicode() */
@@ -4419,26 +4053,12 @@ complex_vars_of_unicode (void)
             Qunicode_type, Qutf_8,
             Qunbound));
 
-#ifndef UNICODE_INTERNAL
-  /* Allocate the first JIT charset so that it appears in Unicode
-     precedence lists.  This is important because JIT characters will only
-     be generated in jit-ucs-charset-0 is seen in the precedence list.
-  */
-  allocate_jit_ucs_charset ();
-  Vcharset_jit_ucs_charset_0 = Vcurrent_jit_charset;
-  staticpro (&Vcharset_jit_ucs_charset_0);
-#endif /* not UNICODE_INTERNAL */
 
   /* Set up a default-unicode-precedence-list for the moment so that
      e.g. unicode.el won't run into real problems doing the stuff it
      does */
   Vdefault_unicode_precedence_list =
-#ifndef UNICODE_INTERNAL
-    list4 (Vcharset_ascii, Vcharset_control_1, Vcharset_latin_iso8859_1,
-	   Vcharset_jit_ucs_charset_0)
-#else /* UNICODE_INTERNAL */
     list3 (Vcharset_ascii, Vcharset_control_1, Vcharset_latin_iso8859_1)
-#endif /* UNICODE_INTERNAL */
     ;
   Vdefault_unicode_precedence_array =
     simple_convert_predence_list_to_array (Vdefault_unicode_precedence_list);

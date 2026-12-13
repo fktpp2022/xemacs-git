@@ -99,9 +99,10 @@ and the symbol/phonetic/ornament codepoint overrides.")
 (defconst xft-rendering-gui-mixed-line
   '(#x41 #x4e2d #x20109 #x20100 #x221a)
   "A single line with Latin (A), Han (中), an EXT-B codepoint that maps to
-a real 2D charset (U+20109, chinese-cns11643-7), an EXT-B JIT codepoint
-(U+20100, jit-ucs-charset-0) and a symbol, so redisplay must split it into
-several fonts and draw it without crashing.")
+a real 2D charset (U+20109, chinese-cns11643-7), an EXT-B codepoint no
+charset covers (U+20100; the just-in-time charsets that used to hold it
+are gone with the old-Mule representation, #217) and a symbol, so
+redisplay must split it into several fonts and draw it without crashing.")
 
 (defconst xft-rendering-gui-all-lines
   (append xft-rendering-gui-lines
@@ -116,11 +117,16 @@ several fonts and draw it without crashing.")
     (chinese-cns11643-7 . "SimSun")
     ;; The hangul sample lands in korean-ksc5601 (the review note called
     ;; it chinese-ksc5601, but that charset does not exist in XEmacs).
-    (korean-ksc5601 . "SimSun")
-    (jit-ucs-charset-0 . "SimSun-ExtB"))
+    (korean-ksc5601 . "SimSun"))
   "The family each matrix charset must resolve to.  A missing backstop
 would let a charset pass on any real instance; every charset the matrix
-produces is listed here.")
+produces is listed here.
+
+The just-in-time charset that used to hold the EXT-B and symbol
+codepoints is gone with the old-Mule representation (#217), so the
+codepoints no charset covers have no per-charset face font to pin: the
+Ext-B block override and the per-character fallback cover them, which
+the checks below assert.")
 
 (defconst xft-rendering-gui-covered-codepoints
   (append '(#x20100 #x20109)			; EXT-B
@@ -264,12 +270,12 @@ truename, so a string truename is what separates it from a real font."
 		 (xft-rendering-gui-tagged-specs 'cnfonts-dimension-2))
      "the dimension-2 tag carries SimSun")
 
+    ;; The whole-repertoire request has no charset bucket to select
+    ;; (the just-in-time charsets are gone, #217), so the shim lowers it
+    ;; into the codepoint override map for the CJK Extension-B block.
     (cnfonts-gui-check
-     '(member-if #'(lambda (name)
-		     (xft-rendering-gui-truename-family-p
-		      name "SimSun-ExtB"))
-		 (xft-rendering-gui-tagged-specs 'cnfonts-jit-charset))
-     "the JIT-charset tag carries SimSun-ExtB")
+     '(equal (car (xft-font-override #x20000)) "SimSun-ExtB")
+     "the Ext-B block override names SimSun-ExtB")
 
     ;; The shim must not create an instantiator for the codepoint requests;
     ;; they live in the override map the Xft fallback consults.
@@ -304,8 +310,8 @@ truename, so a string truename is what separates it from a real font."
      '(null (xft-font-override #x4e2d))
      "a Han codepoint keeps the charset's font")
     (cnfonts-gui-check
-     '(= 7 (length xft-font-overrides))
-     "the override map holds three symbol and four ornament ranges")
+     '(= 8 (length xft-font-overrides))
+     "the override map holds the Ext-B block, three symbol and four ornament ranges")
 
     ;; Render the matrix and the mixed-coverage line.  A face with no
     ;; instance for a character is what `add_ichar_rune_1' substitutes `~'
@@ -332,11 +338,15 @@ truename, so a string truename is what separates it from a real font."
 
     (let ((charsets (xft-rendering-gui-charsets)))
       ;; Every matrix charset needs a backstop; a new line must not slip
-      ;; through without one.
+      ;; through without one.  A codepoint no charset covers (nil, e.g.
+      ;; U+20100 since #217 retired the just-in-time charsets) has no
+      ;; per-charset face font to pin: its coverage is what the Ext-B
+      ;; block override above and the fc-list checks below assert.
       (dolist (entry charsets)
-	(cnfonts-gui-check
-	 `(assq ',(car entry) xft-rendering-gui-charset-families)
-	 (format "%s has a family backstop" (car entry))))
+	(unless (null (car entry))
+	  (cnfonts-gui-check
+	   `(assq ',(car entry) xft-rendering-gui-charset-families)
+	   (format "%s has a family backstop" (car entry)))))
 
       ;; Every matrix charset, and every backstop the matrix does not
       ;; reach (chinese-gb2312), must resolve to a real instance naming
@@ -347,21 +357,22 @@ truename, so a string truename is what separates it from a real font."
 			       (mapcar #'car xft-rendering-gui-charset-families)))
 			     #'(lambda (a b) (string< (symbol-name a)
 						      (symbol-name b)))))
-	(let ((family (cdr (assq charset xft-rendering-gui-charset-families))))
-	  (cnfonts-gui-check
-	   `(xft-rendering-gui-real-instance-p ',charset)
-	   (format "%s has a real instance, not `~'" charset))
-	  (cnfonts-gui-check
-	   `(and ,family
-		 (xft-rendering-gui-instance-family-p ',charset ,family))
-	   (format "the %s instance's truename names %s"
-		   charset (or family "a missing backstop"))))))
+	(unless (null charset)
+	  (let ((family (cdr (assq charset xft-rendering-gui-charset-families))))
+	    (cnfonts-gui-check
+	     `(xft-rendering-gui-real-instance-p ',charset)
+	     (format "%s has a real instance, not `~'" charset))
+	    (cnfonts-gui-check
+	     `(and ,family
+		   (xft-rendering-gui-instance-family-p ',charset ,family))
+	     (format "the %s instance's truename names %s"
+		     charset (or family "a missing backstop"))))))))
     (dolist (codepoint xft-rendering-gui-covered-codepoints)
       (cnfonts-gui-check
        `(xft-rendering-gui-fc-covered-p ,codepoint)
        (format (concat "U+%04X has an installed covering font"
 		       " (fc-list :charset=%x; needs fontconfig)")
-	       codepoint codepoint)))))
+	       codepoint codepoint))))
 
 (defun xft-rendering-gui-main ()
   "Print SKIP on a non-graphical frame, else run the checks and exit."

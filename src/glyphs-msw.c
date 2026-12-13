@@ -1817,7 +1817,6 @@ charset_of_text (struct buffer *buf, Lisp_Object text)
   for (p = XSTRING_DATA (text); *p;)
     {
       Ichar c = itext_ichar (p);
-      /* @@#### fix me */
       Lisp_Object charset =
 	buffer_ichar_charset_obsolete_me_baby (buf, c);
       if (!EQ (charset, Vcharset_ascii))

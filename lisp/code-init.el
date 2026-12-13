@@ -399,14 +399,9 @@ For more information, see `reset-coding-system-defaults' and
 ;; Initialize everything so that the remaining Lisp files can contain
 ;; extended characters.  (They will be in ISO-7 format)
 
-;; !!####!! @@####The Lisp files should all be in UTF-8!!!  That way, all
-;; special characters appear as high bits and there's no problem with the
-;; Lisp parser trying to read a Mule file and getting all screwed up.  The
-;; only other thing then would be characters; we just need to modify the
-;; Lisp parser to read the stuff directly after a ? as UTF-8 and return a
-;; 30-bit value directly, and modify the character routines a bit to allow
-;; such a beast to exist.  MAKE IT A POINT TO IMPLEMENT THIS AS ONE OF MY
-;; FUTURE PROJECTS. --ben
+;; Core Lisp files with extended characters are read as UTF-8; the
+;; few that still carry legacy ISO-2022 byte strings decode them at
+;; run time (see mule-category.el).
 
 (reset-language-environment)
 

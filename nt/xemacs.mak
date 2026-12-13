@@ -593,13 +593,6 @@ TEMACS_MODULE_SRCS=$(TEMACS_MODULE_SRCS) $(SRCROOT)\modules\ldap\eldap.c
 OPT_DEFINES=$(OPT_DEFINES) -DHAVE_NATIVE_SOUND
 !endif
 
-!if $(UNICODE_INTERNAL)
-!endif
-
-!if $(UNICODE_INTERNAL)
-OPT_DEFINES=$(OPT_DEFINES) -DUNICODE_INTERNAL
-!endif
-
 !if $(DEBUG_XEMACS)
 OPT_OBJS=$(OPT_OBJS) $(OUTDIR)\tests.obj
 !endif
@@ -1117,11 +1110,7 @@ XEmacs $(XEMACS_VERSION_STRING) $(xemacs_codename) $(xemacs_extra_name:"=) confi
 !if $(HAVE_MS_WINDOWS)
   Compiling in support for Microsoft Windows native GUI.
 !endif
-!if $(UNICODE_INTERNAL)
   Unicode is used internally.
-!else
-  The old-Mule format is used internally.
-!endif
 !if $(HAVE_GTK)
   --------------------------------------------------------------------
   NOTE: You specified HAVE_GTK=1, but we are compiling WITHOUT GTK support.

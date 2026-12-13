@@ -4149,19 +4149,6 @@ compile_extended_range (re_char **p_ptr, re_char *pend,
   if (range_start > range_end)
     return REG_NOERROR;
 
-#ifndef UNICODE_INTERNAL
-  /* Can't have ranges spanning different charsets, except maybe for
-     ranges entirely within the first 256 chars. (The intent of this is that
-     the effect of such a range would be unpredictable, since there is no
-     well-defined ordering over charsets and the particular assignment of
-     charset ID's is arbitrary.) This does not apply to Unicode, with
-     well-defined character values. */
-
-  if ((range_start >= 0x100 || range_end >= 0x100)
-      && !EQ (old_mule_ichar_charset (range_start),
-	      old_mule_ichar_charset (range_end)))
-    return REG_ERANGESPAN;
-#endif /* not UNICODE_INTERNAL */
 
   if (TRANSLATE_P (translate))
     {
@@ -4205,8 +4192,7 @@ compile_extended_range (re_char **p_ptr, re_char *pend,
 	     multiple rows and columns, some of those values will be invalid
 	     Ichars and RE_TRANSLATE() appropriately chokes.
 
-	     Similar for spans that cross the surrogate range in
-	     UNICODE_INTERNAL.
+	     Similar for spans that cross the surrogate range.
 
 	     These values do not have case and setting them in the range table
 	     can mean stretches are coalesced that would otherwise not be,
@@ -4468,37 +4454,12 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 
 		unified_range_table_get_range ((void *) p, j, &first, &last,
 					       &dummy_val);
-#ifndef UNICODE_INTERNAL
-		for (jj = first; jj <= last && jj < 0x80; jj++)
-		  fastmap[jj] = 1;
-		/* Ranges below 0x100 can span charsets, but there
-		   are only two (Control-1 and Latin-1), and
-		   either first or last has to be in them. */
-		set_itext_ichar (strr, (Ichar) first);
-		fastmap[*strr] = 1;
-		if (last < 0x100)
-		  {
-		    set_itext_ichar (strr, (Ichar) last);
-		    fastmap[*strr] = 1;
-		  }
-                else if (CHAR_CODE_LIMIT == last)
-                  {
-		    /* This is RECC_MULTIBYTE or RECC_NONASCII; true for all
-                       non-ASCII characters. */
-		    jj = 0x80;
-		    while (jj < 0xA0)
-		      {
-			fastmap[jj++] = 1;
-		      }
-                  }
-#else
 		/* Ranges can span charsets.  We depend on the fact that
 		   lead bytes are monotonically non-decreasing as
-		   character values increase.  @@#### This is a fairly
-		   reasonable assumption in general (but DOES NOT WORK in
-		   old Mule due to the ordering of private dimension-1
-		   chars before official dimension-2 chars), and introduces
-		   a dependency on the particular representation. */
+		   character values increase.  This holds under
+		   Unicode-internal; under old-Mule it does not hold, because
+		   private dimension-1 chars sort before official dimension-2
+		   chars, so this block is Unicode-internal only. */
 		{
 		  Ibyte strrlast[MAX_ICHAR_LEN];
 		  set_itext_ichar (strr, (Ichar) first);
@@ -4507,7 +4468,6 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		  for (jj = *strr; jj <= *strrlast; jj++)
 		    fastmap[jj] = 1;
 		}
-#endif /* not UNICODE_INTERNAL */
 	      }
 	    /* If it's not a possible first byte, it can't be in the fastmap.
 	       In UTF-8, lead bytes are not contiguous with ASCII, so a
@@ -4534,34 +4494,6 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
               }
 
 	    nentries = unified_range_table_nentries ((void *) p);
-#ifndef UNICODE_INTERNAL
-	    for (j = 0; j < nentries; j++)
-	      {
-		EMACS_INT first, last;
-		Lisp_Object dummy_val;
-		int jj;
-
-		unified_range_table_get_range ((void *) p, j, &first, &last,
-					       &dummy_val);
-		for (jj = smallest_prev; jj < first && jj < 0x80; jj++)
-		  fastmap[jj] = 1;
-		smallest_prev = last + 1;
-		if (smallest_prev >= 0x80)
-		  break;
-	      }
-
-	    /* Also set lead bytes after the end */
-	    for (j = smallest_prev; j < 0x80; j++)
-	      fastmap[j] = 1;
-
-	    /* Calculating which lead bytes are actually allowed
-	       here is rather difficult, so we just punt and allow
-	       all of them.
-	    */
-	    for (j = 0x80; j < 0x100; j++)
-	      if (ibyte_first_byte_p (j))
-		fastmap[j] = 1;
-#else
 	    for (j = 0; j < nentries; j++)
 	      {
 		EMACS_INT first, last;
@@ -4581,7 +4513,7 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		   are the first or last character, respectively, that uses
 		   this lead byte.
 
-		   @@#### WARNING! In order to determine whether we are the
+		   WARNING! In order to determine whether we are the
 		   first or last character using a lead byte we use and
 		   embed in the code some knowledge of how UTF-8 works --
 		   at least, the fact that the the first character using a
@@ -4590,12 +4522,12 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		   using a particular lead byte has the maximum-numbered
 		   trailing byte in all its trailing bytes.  We abstract
 		   away the actual minimum/maximum trailing byte numbers,
-		   at least.  We could perhaps do this more portably by
-		   just looking at the representation of the character one
-		   higher or lower and seeing if the lead byte changes, but
-		   you'd run into the problem of invalid characters, e.g.
-		   if you're at the edge of the range of surrogates or are
-		   the top-most allowed character.
+		   at least.  This UTF-8 knowledge is what makes the block
+		   Unicode-internal only.  A more portable approach would
+		   look at the representation of the character one higher
+		   or lower and see if the lead byte changes, but that runs
+		   into invalid characters, e.g. at the edge of the
+		   surrogate range or the top of the code space.
 		   */
 		if (first < 0x80)
 		  firstlead = (int) first;
@@ -4663,7 +4595,6 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 	    for (j = 0x80; j < 0x100; j++)
 	      if (!ibyte_first_byte_p (j))
 		fastmap[j] = 0;
-#endif /* UNICODE_INTERNAL */
 	  }
 	  break;
 #endif /* emacs */
@@ -4752,9 +4683,10 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		(XCHAR_TABLE (BUFFER_MIRROR_SYNTAX_TABLE (lispbuf)), j) ==
 		(enum syntaxcode) k)
 	      fastmap[j] = 1;
-	  /* @@#### To be correct, we need to set the fastmap for any
-	     lead byte any of whose characters can have this syntax code.
-	     This is hard to calculate so we just punt for now. */
+	  /* Optimistically mark every lead byte; computing exactly which
+	     lead bytes can start a char of this syntax code is not worth
+	     the cost, and over-marking only slows the matcher, never
+	     changes the result. */
 	  for (j = 0x80; j < 0x100; j++)
 	    if (ibyte_first_byte_p (j))
 	      fastmap[j] = 1;
@@ -4778,9 +4710,10 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		 (BUFFER_MIRROR_SYNTAX_TABLE (lispbuf)), j) !=
 		(enum syntaxcode) k)
 	      fastmap[j] = 1;
-	  /* @@#### To be correct, we need to set the fastmap for any
-	     lead byte all of whose characters do not have this syntax code.
-	     This is hard to calculate so we just punt for now. */
+	  /* Optimistically mark every lead byte; computing exactly which
+	     lead bytes can start a char without this syntax code is not
+	     worth the cost, and over-marking only slows the matcher,
+	     never changes the result. */
 	  for (j = 0x80; j < 0x100; j++)
 	    if (ibyte_first_byte_p (j))
 	      fastmap[j] = 1;

@@ -138,11 +138,20 @@ tall enough for the window to hold fewer lines than the buffer."
 		     '(cnfonts-dimension-2)))
 	   "the CJK descriptor sits under the dimension-2 tag")
 
+	  ;; The whole-repertoire EXT-B request has no charset bucket to
+	  ;; select (the just-in-time charsets are gone, #217); it lowers
+	  ;; into the codepoint override map for the Ext-B block, leaving
+	  ;; the dimension-2 bucket to the CJK font.
 	  (cnfonts-gui-check
-	   '(member "FixtureEXTB-15-device"
-		    (cnfonts-gui-instantiators
-		     '(cnfonts-jit-charset)))
-	   "the EXT-B descriptor sits under the JIT-charset tag")
+	   '(let ((ov (xft-font-override #x20000)))
+	      (and (equal (car ov) "FixtureEXTB")
+		   (= (cdr ov) 15)))
+	   "the EXT-B request lowers to an Ext-B block override")
+
+	  (cnfonts-gui-check
+	   '(equal (car (cnfonts-gui-instantiators '(cnfonts-dimension-2)))
+		   "FixtureCJK-15-device")
+	   "the CJK font still wins the dimension-2 bucket")
 
 	  (cnfonts-gui-check
 	   '(funcall (specifier-tag-charset-predicate 'cnfonts-dimension-2)
@@ -181,13 +190,13 @@ tall enough for the window to hold fewer lines than the buffer."
 	   "the ornament override names the profile's ornament font and size")
 
 	  (cnfonts-gui-check
-	   '(and (= 7 (length xft-font-overrides))
+	   '(and (= 8 (length xft-font-overrides))
 		 (equal (mapcar #'car xft-font-overrides)
-			'((#x0370 . #x03FF) (#x0250 . #x02AF)
-			  (#x1D00 . #x1DBF) (#x2776 . #x2793)
-			  (#x24B6 . #x24FE) (#x2295 . #x22A1)
-			  (#x2190 . #x2200))))
-	   "the override map holds the symbol ranges then cnfonts's ornaments")
+			'((#x20000 . #x2A6DF) (#x0370 . #x03FF)
+			  (#x0250 . #x02AF) (#x1D00 . #x1DBF)
+			  (#x2776 . #x2793) (#x24B6 . #x24FE)
+			  (#x2295 . #x22A1) (#x2190 . #x2200))))
+	   "the override map holds the Ext-B block, the symbol ranges then cnfonts's ornaments")
 
 	  ;; Re-applying an edited profile must update the entries in place:
 	  ;; the fallback cache is keyed on family and points, so a new size
@@ -205,7 +214,7 @@ tall enough for the window to hold fewer lines than the buffer."
 	   "editing the ornament size updates the override in place")
 
 	  (cnfonts-gui-check
-	   '(= 7 (length xft-font-overrides))
+	   '(= 8 (length xft-font-overrides))
 	   "re-applying the profile leaves one entry per range"))
       (call-process "rm" nil nil nil "-rf" workdir)))
   cnfonts-gui-failures)

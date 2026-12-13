@@ -31,10 +31,9 @@
 (defun setup-case-pairs (charset pairs)
   ;; Under Unicode-internal, don't do anything here, because we set up all
   ;; the case pairs at once in uni-case-conv.el
-  (unless (and (featurep 'unicode-internal)
-	       (featurep 'use-unidata-case-tables))
-    (loop 
-      for (uc lc) in pairs 
+  (unless (featurep 'use-unidata-case-tables)
+    (loop
+      for (uc lc) in pairs
       with table = (standard-case-table)
       do (put-case-table-pair
 	  (make-char charset uc) (make-char charset lc) table))))

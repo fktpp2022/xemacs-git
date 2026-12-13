@@ -259,7 +259,6 @@
 /* #undef HAVE_CDE */
 /* #undef HAVE_DRAGNDROP */
 #cmakedefine HAVE_WMCOMMAND 1
-/* #undef UNICODE_INTERNAL */
 #cmakedefine USE_XFONTSET 1
 
 /* Menubar/scrollbar/toolbar/widget toolkit */
@@ -468,9 +467,9 @@ extern "C" {
 #endif
 
 /* Mule */
-#ifndef UNICODE_INTERNAL
-#define ALLOW_ALGORITHMIC_CONVERSION_TABLES
-#endif
+/* The old-Mule-only algorithmic conversion tables are gone with the
+   old-Mule representation (ticket 217), so ALLOW_ALGORITHMIC_CONVERSION_TABLES
+   is never defined. */
 
 /* Do we need to be able to run code compiled by and written for 21.4? */
 #define NEED_TO_HANDLE_21_4_CODE 1

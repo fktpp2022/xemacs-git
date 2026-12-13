@@ -338,16 +338,7 @@ baaaa
 		       (make-char 'japanese-jisx0208-1978 126 33)))
       0))
 
-;; And the following tests the same feature for unicode-internal builds:
-(if (featurep 'unicode-internal)
-    (Assert (eql (string-match-p "[\uD7ff-\uE000]" "\uD7FF") 0))
-  (if (eq (char-charset ?\uD7ff) (char-charset ?\uE000))
-      (Assert (eql (string-match-p "[\uD7ff-\uE000]" "\uD7FF") 0))
-    ;; It is possible on non-unicode-internal that these codepoints
-    ;; will be assigned to differing just in time character sets.
-    (Check-Error invalid-regexp
-		 (Assert (eql (string-match-p "[\uD7ff-\uE000]" "\uD7FF")
-			      0)))))
+(Assert (eql (string-match-p "[\uD7ff-\uE000]" "\uD7FF") 0))
 
 ;; Check that the unicode-error-default-translation-table table is
 ;; correct, and that all the actual error sequences are caught by

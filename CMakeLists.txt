@@ -22,6 +22,8 @@ include(CheckCSourceRuns)
 include(CheckLibraryExists)
 include(CMakePackageConfigHelpers)
 
+find_package(ICU REQUIRED COMPONENTS uc i18n)
+
 include("${CMAKE_SOURCE_DIR}/cmake/XEmacsOptions.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/XEmacsOS.cmake")
 # Version info - must be set before XEmacsConfigure

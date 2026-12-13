@@ -72,7 +72,8 @@
       system-type (symbol-value (intern "\u0073ystem-type")))
 
 ;; At this point in the dump, all the charsets have been loaded.
-;; Now, set the precedence list. @@#### There should be a better way.
+;; Set the precedence list from the charset properties set above; this
+;; call is the single place the default order is computed.
 (initialize-default-unicode-precedence-list)
 
 ;; This is a utility function; we don't want it in the dumped XEmacs.

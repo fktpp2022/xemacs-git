@@ -819,8 +819,7 @@ MAYBE_DOMAIN_BUFFER (Lisp_Object obj)
 }
 
 /* Try hard to get a buffer from a domain.  If not uniquely determinable,
-   return current buffer. @@#### Maybe we should use the buffer of the
-   selected window. */
+   return current buffer. */
 Lisp_Object
 DOMAIN_BUFFER (Lisp_Object obj)
 {
@@ -828,7 +827,8 @@ DOMAIN_BUFFER (Lisp_Object obj)
   if (WINDOWP (win))
     return WINDOW_BUFFER (XWINDOW (win));
   else
-    /* @@#### See comments above */
+    /* Not uniquely determinable: fall back to current buffer, as
+       documented above. */
     return wrap_buffer (current_buffer);
 }
 

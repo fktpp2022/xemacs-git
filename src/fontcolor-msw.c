@@ -1500,8 +1500,9 @@ mswindows_font_spec_matches_charset_stage_2 (struct device *d,
     */
     get_charset_limits (charset, &l1, &l2, &h1, &h2);
 
-    /* @@#### This needs major fixing.  We need to be passed the character,
-       not the charset. */
+    /* The caller should pass the character here rather than the charset;
+       iterating the whole charset to find one glyph is the per-charset
+       model's cost, not the Unicode-internal representation's. */
     for (i = l1; i <= h1; i++)
       for (j = l2; j <= h2; j++)
 	if ((cp = charset_codepoint_to_unicode (charset, i, j, CONVERR_FAIL))

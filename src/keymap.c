@@ -3859,7 +3859,6 @@ of a character from a buffer rather than a key read from the user.
   else if (c >= 128 || c < 32)
     {
       *p++ = '\\';
-#ifdef UNICODE_INTERNAL
       /* Output Unicode codes directly */
       if (c >= 65536)
 	{
@@ -3874,15 +3873,6 @@ of a character from a buffer rather than a key read from the user.
           p += emacs_snprintf (p, sizeof (buf) - (p - buf),
                                "%04X", c);
 	}
-#else /* not UNICODE_INTERNAL */
-      /* Don't output Unicode because it is lossy. */
-      if (c >= 256)
-	{
-	  *p++ = 'x';
-          p += emacs_snprintf (p, sizeof (buf) - (p - buf),
-                               "%X", c);
-	}
-#endif /* not UNICODE_INTERNAL */
       else
 	{
           p += emacs_snprintf (p, sizeof (buf) - (p - buf),

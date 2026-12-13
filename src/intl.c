@@ -196,7 +196,5 @@ vars_of_intl (void)
 
   Fprovide (intern ("mule"));
 
-#ifdef UNICODE_INTERNAL
   Fprovide (intern ("unicode-internal"));
-#endif /* UNICODE_INTERNAL */
 }

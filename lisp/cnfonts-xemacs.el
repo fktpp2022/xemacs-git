@@ -385,22 +385,13 @@ maps to its selected window."
 ;;; The sink half: cnfonts's configuration, lowered onto face fonts
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-;; The layer's own tags, not the built-in `two-dimensional'/`jit-charset':
-;; their names are this layer's contract, and sharing a built-in would
-;; entangle cnfonts with any other tag-set under that name.
+;; The layer's own tag, not the built-in `two-dimensional': its name is
+;; this layer's contract, and sharing a built-in would entangle cnfonts
+;; with any other tag-set under that name.  It matches every 2D charset:
+;; there is no other class to exclude (the just-in-time charsets that
+;; used to be excluded with the retired old-Mule representation, #217).
 (define-specifier-tag 'cnfonts-dimension-2 nil
-  (if (fboundp 'specifier-tag-jit-charset-p)
-      (lambda (charset)
-        (and (specifier-tag-two-dimensional-p charset)
-             (not (specifier-tag-jit-charset-p charset))))
-    'specifier-tag-two-dimensional-p))
-
-;; `specifier-tag-jit-charset-p' is compiled out under UNICODE_INTERNAL,
-;; where no JIT charset exists; a tag that never matches is then honest.
-(define-specifier-tag 'cnfonts-jit-charset nil
-  (if (fboundp 'specifier-tag-jit-charset-p)
-      'specifier-tag-jit-charset-p
-    (lambda (_charset) nil)))
+  'specifier-tag-two-dimensional-p)
 
 (defconst cnfonts-xemacs-descriptor-keys
   '(:family :size :weight :slant :name)
@@ -429,24 +420,30 @@ Each entry is (RANGE FAMILY . POINTS); the last matching entry wins.")
     (phonetic . ,cnfonts-xemacs-phonetic-ranges))
   "cnfonts's GNU script requests that lower to codepoint ranges, and which.")
 
+(defconst cnfonts-xemacs-extb-range '(#x20000 . #x2A6DF)
+  "The CJK Extension-B block.
+cnfonts's whole-repertoire request carries its EXT-B font for the
+uncommon Han characters of this block.  It has no charset bucket on
+XEmacs -- the just-in-time charsets that used to hold those codepoints
+are gone with the old-Mule representation (#217) and the surviving
+charsets share them with ordinary Han -- so the request lowers into the
+codepoint override map like the script requests do.")
+
 (defun cnfonts-xemacs--gtk-p ()
   "Return non-nil when the selected device is a GTK device."
   (eq (device-type (selected-device)) 'gtk))
 
 (defun cnfonts-xemacs--charset-tag (charset)
   "Return the specifier tag that carries CHARSET's font, or nil to drop it.
-A nil CHARSET is cnfonts's whole-repertoire bucket, its EXT-B request;
-the scope is broader than GNU's, because any unencodable codepoint may
-fall to it, not just Ext-B.  The JIT charsets are excluded from the
-dimension-2 tag, so the EXT-B font is preferred for them and
-per-character fallback supplies the symbols it lacks.  A GNU script is
-coarse: `cjk-misc' and every other script collapse into the
-dimension-2 tag, which also offers the CJK font to non-CJK dimension-2
-charsets -- their per-charset coverage usually rejects it.  A
-dimension-1 script (half-width katakana, Zhuyin) has no tag either, so
-it keeps the Latin font."
+CHARSET nil is handled by the caller, not here: it is cnfonts's
+whole-repertoire request, which lowers into the codepoint override map
+(`cnfonts-xemacs-extb-range'), because there is no charset class to hang
+it on anymore.  A GNU script is coarse: `cjk-misc' and every other
+script collapse into the dimension-2 tag, which also offers the CJK
+font to non-CJK dimension-2 charsets -- their per-charset coverage
+usually rejects it.  A dimension-1 script (half-width katakana, Zhuyin)
+has no tag either, so it keeps the Latin font."
   (cond
-   ((null charset) 'cnfonts-jit-charset)
    ((let ((found (find-charset charset)))
       (and found (= 1 (charset-dimension found))))
     nil)
@@ -473,30 +470,38 @@ replaces its family and size in place, keeping the map's order."
 
 (defun set-fontset-font (fontset charset font-spec &optional frame how-to-add)
   "Lower a GNU fontset font request onto the `default' face, for `cnfonts'.
-CHARSET nil selects the JIT-charset tag; a script selects the
-dimension-2 tag.  The GNU scripts `symbol' and `phonetic' and a cons
-codepoint range become entries in `xft-font-overrides', which the Xft
-per-character fallback consults before charset coverage.  HOW-TO-ADD
-\(`prepend' or `append') passes through to `set-face-font'.  Requests
-this layer cannot honour are dropped with a warning rather than reported
-as success."
+CHARSET nil is cnfonts's whole-repertoire EXT-B request; the
+just-in-time charset class it used to select is gone (#217), so it
+lowers into the codepoint override map for the CJK Extension-B block
+(`cnfonts-xemacs-extb-range'), like the script requests do.  A script
+selects the dimension-2 tag.  The GNU scripts `symbol' and `phonetic',
+a cons codepoint range, and the whole-repertoire request become entries
+in `xft-font-overrides', which the Xft per-character fallback consults
+before charset coverage.  HOW-TO-ADD (`prepend' or `append') passes
+through to `set-face-font'.  Requests this layer cannot honour are
+dropped with a warning rather than reported as success."
   (if (not (equal fontset "fontset-default"))
       (warn "cnfonts-xemacs: only fontset-default is mapped; dropping %S"
             fontset)
     (when frame
       (warn "cnfonts-xemacs: the frame argument %S is ignored" frame))
     (cond
-     ((and (cnfonts-xemacs--gtk-p) (or (eq charset 'symbol)
+     ((and (cnfonts-xemacs--gtk-p) (or (null charset)
+                                       (eq charset 'symbol)
                                        (eq charset 'phonetic)
                                        (consp charset)))
       (warn (concat "cnfonts-xemacs: GTK has no per-character fallback; "
                     "dropping the codepoint override for %S")
             charset))
-     ((let ((entry (assq charset cnfonts-xemacs-range-scripts)))
-        (or entry (consp charset)))
-      (dolist (range (if (consp charset)
-                         (list charset)
-                       (cdr (assq charset cnfonts-xemacs-range-scripts))))
+     ((or (null charset)
+          (let ((entry (assq charset cnfonts-xemacs-range-scripts)))
+            (or entry (consp charset))))
+      (dolist (range (cond ((null charset)
+                            (list cnfonts-xemacs-extb-range))
+                           ((consp charset)
+                            (list charset))
+                           (t (cdr (assq charset
+                                          cnfonts-xemacs-range-scripts)))))
         (cnfonts-xemacs--set-range-font range font-spec)))
      (t
       (let ((tag (cnfonts-xemacs--charset-tag charset)))

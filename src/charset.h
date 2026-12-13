@@ -58,18 +58,6 @@ void unicode_to_charset_codepoint_raw (int code,
 				       charset_pred predicate,
 				       Lisp_Object *charset, int *c1,
 				       int *c2);
-Ichar old_mule_non_ascii_charset_codepoint_to_ichar_raw (Lisp_Object charset,
-							 int c1, int c2);
-void old_mule_non_ascii_itext_to_charset_codepoint_raw (const Ibyte *ptr,
-							Lisp_Object *charset,
-							int *c1,
-							int *c2);
-Bytecount old_mule_non_ascii_charset_codepoint_to_itext_raw (Lisp_Object charset,
-							     int c1, int c2,
-							     Ibyte *ptr);
-void old_mule_non_ascii_ichar_to_charset_codepoint_raw (Ichar c,
-							Lisp_Object *charset,
-							int *c1, int *c2);
 Bytecount non_ascii_charset_codepoint_to_itext (Lisp_Object charset, int c1,
 						int c2, Ibyte *ptr,
 						enum converr fail);
@@ -77,10 +65,6 @@ int charset_codepoint_to_private_unicode (Lisp_Object charset, int c1, int c2);
 void private_unicode_to_charset_codepoint (int priv, Lisp_Object *charset,
 					   int *c1, int *c2);
 EXFUN (Fcharset_encodable_p, 1);
-#ifndef UNICODE_INTERNAL
-#define old_mule_ichar_charset(ch) \
-  charset_by_encodable_id (old_mule_ichar_charset_id (ch))
-#endif /* not UNICODE_INTERNAL */
 
 extern Lisp_Object Vcharset_hash_table;
 
@@ -112,7 +96,6 @@ struct Lisp_Charset
 
   Lisp_Object reverse_direction_charset;
 
-  Lisp_Object ccl_program;
 
   /* Unicode translation tables.  See unicode.c for the format of these
      tables, and discussion of how they are initialized.
@@ -162,12 +145,6 @@ struct Lisp_Charset
   int algo_low;
 #endif /* ALLOW_ALGORITHMIC_CONVERSION_TABLES */
 
-#ifndef UNICODE_INTERNAL
-  /* If set, this is a "just-in-time" charset created for use in
-     representing Unicode codepoints that can't be converted to charset
-     codepoints.  */
-  unsigned int jit_charset_p :1;
-#endif /* not UNICODE_INTERNAL */
 
   /* Number of Unicode mappings involving Unicode codepoints 0 - 127.
      NOTE: Currently we don't really need to keep track of how many mappings
@@ -259,8 +236,6 @@ DECLARE_LISP_OBJECT (charset, Lisp_Charset);
 #define XCHARSET_ALGO_LOW(cs)	  CHARSET_ALGO_LOW     (XCHARSET (cs))
 #endif /* ALLOW_ALGORITHMIC_CONVERSION_TABLES */
 
-#define CHARSET_CCL_PROGRAM(cs)  ((cs)->ccl_program)
-#define XCHARSET_CCL_PROGRAM(cs)  CHARSET_CCL_PROGRAM  (XCHARSET (cs))
 
 struct charset_lookup
 {
@@ -268,42 +243,12 @@ struct charset_lookup
      ISO2022-compatible charsets. */
   Lisp_Object charset_by_attributes[4][128][2];
 
-#ifndef UNICODE_INTERNAL
-  /* Table of charsets indexed by ID, for encodable ID's.  This is purely
-     an optimization, as we also have a hash table mapping ID's to charsets
-     for charsets of all sorts, encodable or not. */
-  Lisp_Object charset_by_encodable_id[NUM_ENCODABLE_CHARSET_IDS];
-
-  int next_allocated_dim1_id;
-  int next_allocated_dim2_id;
-#endif /* not UNICODE_INTERNAL */
 };
 
 extern struct charset_lookup *chlook;
 
 Lisp_Object charset_by_id (int id);
 
-#ifndef UNICODE_INTERNAL
-
-/* Given an encodable charset ID, return the corresponding charset.
- */
-
-DECLARE_INLINE_HEADER (
-Lisp_Object
-charset_by_encodable_id (int id)
-)
-{
-#ifdef ERROR_CHECK_TEXT
-  /* When error-checking is on, x86 GCC 2.95.2 -O3 miscompiles the
-     following unless we introduce `tem'. */
-  int tem = id;
-  text_checking_assert (tem >= MIN_ENCODABLE_CHARSET_ID &&
-			tem <= MAX_ENCODABLE_CHARSET_ID);
-#endif
-  return chlook->charset_by_encodable_id[id - MIN_ENCODABLE_CHARSET_ID];
-}
-
-#endif /* not UNICODE_INTERNAL */
 
 DECLARE_INLINE_HEADER (
 Lisp_Object
@@ -625,20 +570,8 @@ Ichar
 charset_codepoint_to_ichar_raw (Lisp_Object charset, int c1, int c2)
 )
 {
-#ifdef UNICODE_INTERNAL
   return (Ichar) charset_codepoint_to_unicode_raw (charset, c1, c2);
 
-#else /* not UNICODE_INTERNAL */
-  Ichar retval;
-  ASSERT_VALID_CHARSET_CODEPOINT (charset, c1, c2);
-  if (EQ (charset, Vcharset_ascii))
-    retval = c2;
-  else
-    retval = old_mule_non_ascii_charset_codepoint_to_ichar_raw (charset, c1,
-								c2);
-  ASSERT_VALID_ICHAR_OR_ERROR (retval);
-  return retval;
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 /* Convert a charset codepoint into a character, as for
@@ -647,14 +580,10 @@ charset_codepoint_to_ichar_raw (Lisp_Object charset, int c1, int c2)
 DECLARE_INLINE_HEADER (
 Ichar
 charset_codepoint_to_ichar (Lisp_Object charset, int c1, int c2,
-			    enum converr USED_IF_UNICODE_INTERNAL (fail))
+			    enum converr fail)
 )
 {
-#ifdef UNICODE_INTERNAL
   return (Ichar) charset_codepoint_to_unicode (charset, c1, c2, fail);
-#else
-  return charset_codepoint_to_ichar_raw (charset, c1, c2);
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 /* Given an Ichar and charset precedence dynarr, convert it to a charset
@@ -671,35 +600,19 @@ charset_codepoint_to_ichar (Lisp_Object charset, int c1, int c2,
  
 DECLARE_INLINE_HEADER (
 void
-filtered_ichar_to_charset_codepoint (Ichar ch, Lisp_Object 
-				     USED_IF_UNICODE_INTERNAL (precarray),
-				     charset_pred
-				     USED_IF_UNICODE_INTERNAL (predicate),
+filtered_ichar_to_charset_codepoint (Ichar ch, Lisp_Object precarray,
+				     charset_pred predicate,
 				     Lisp_Object *charset, int *c1, int *c2,
-				     enum converr
-				     USED_IF_UNICODE_INTERNAL (fail))
+				     enum converr fail)
 )
 {
   ASSERT_VALID_ICHAR (ch);
-#ifdef UNICODE_INTERNAL
   filtered_unicode_to_charset_codepoint ((int) ch, precarray, predicate,
 					 charset, c1, c2, fail);
   HANDLE_CHARSET_CODEPOINT_ERROR
     ("Can't convert character to charset codepoint", make_char (ch),
      charset, c1, c2, fail);
   ASSERT_VALID_CHARSET_CODEPOINT_OR_ERROR (*charset, *c1, *c2);
-#else
-  if (ch <= 0x7F)
-    {
-      *charset = Vcharset_ascii;
-      *c1 = 0;
-      *c2 = (int) ch;
-    }
-  else
-    old_mule_non_ascii_ichar_to_charset_codepoint_raw (ch, charset, c1, c2);
-  /* This should not fail */
-  ASSERT_VALID_CHARSET_CODEPOINT (*charset, *c1, *c2);
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 /* Given an Ichar and charset precedence dynarr, convert it to a charset
@@ -728,16 +641,7 @@ ichar_to_one_charset_codepoint (Ichar ch, Lisp_Object charset,
 				int *c1, int *c2)
 )
 {
-#ifdef UNICODE_INTERNAL
   return unicode_to_one_charset_codepoint ((int) ch, charset, c1, c2);
-#else /* not UNICODE_INTERNAL */
-  {
-    Lisp_Object charset2;
-    ichar_to_charset_codepoint (ch, Qnil, &charset2, c1, c2, CONVERR_FAIL);
-    text_checking_assert (EQ (old_mule_ichar_charset (ch), charset2));
-    return EQ (charset, charset2);
-  }
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 /* Convert a charset codepoint into a character in the internal string
@@ -765,20 +669,14 @@ charset_codepoint_to_itext (Lisp_Object charset, int c1, int c2, Ibyte *ptr,
 DECLARE_INLINE_HEADER (
 void
 itext_to_charset_codepoint_raw (const Ibyte *ptr,
-				Lisp_Object
-				USED_IF_UNICODE_INTERNAL (precarray),
-				charset_pred
-				USED_IF_UNICODE_INTERNAL (predicate),
+				Lisp_Object precarray,
+				charset_pred predicate,
 				Lisp_Object *charset, int *c1,
 				int *c2)
 )
 {
-#ifdef UNICODE_INTERNAL
   unicode_to_charset_codepoint_raw
     ((int) itext_ichar (ptr), precarray, predicate, charset, c1, c2);
-#else
-  old_mule_non_ascii_itext_to_charset_codepoint_raw (ptr, charset, c1, c2);
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 
@@ -808,11 +706,9 @@ filtered_itext_to_charset_codepoint_1 (const Ibyte *ptr,
 {
   ASSERT_VALID_ITEXT (ptr);
   if (byte_ascii_p (*ptr)
-# ifdef UNICODE_INTERNAL
       &&
       !XPRECEDENCE_ARRAY (precarray)->has_overriding_ascii &&
       (!predicate || (*predicate) (Vcharset_ascii))
-# endif
       )
     {
       *charset = Vcharset_ascii;

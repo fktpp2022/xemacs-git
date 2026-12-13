@@ -960,13 +960,9 @@ character)")
 (defun describe-char-display (pos char)
   (let* ((frame (selected-frame))
          (charset (char-charset char))
-	 ;; @@#### We've eliminated ccl-encode-to-ucs-2 and encode-as-utf-8.
-	 ;; But now charsets may more generally be displayed as Unicode.
-	 ;; This whole function is pretty junky.
-         (ccl (or ;(and (charset-property charset 'encode-as-utf-8)
-                  ;     ccl-encode-to-ucs-2)
-                  (charset-property charset 'ccl-program)))
-         (ccl-vector (make-vector 8 0))
+	 ;; The CCL-based font-encoding path is gone: under unicode-internal
+	 ;; the font is addressed by codepoint, so no charset translation is
+	 ;; needed to describe a glyph.
          font-instance)
     (if (display-graphic-p (selected-frame))
         (list
@@ -978,17 +974,6 @@ character)")
              (font-instance-name font-instance)
            "[no font available]")
          (cond 
-          ((and ccl (eq 'x (frame-type frame)))
-           (setq char (split-char char))
-           (aset ccl-vector 0 (charset-id charset))
-           (aset ccl-vector 1 (second char))
-           (if (= 2 (charset-dimension charset))
-               (aset ccl-vector 2 (third char)))
-           (ccl-execute ccl ccl-vector)
-           (if (= 2 (charset-dimension charset))
-               (logior (lsh (aref ccl-vector 1) 8)
-                       (aref ccl-vector 2))
-             (aref ccl-vector 1)))
           ;; #### We don't handle the X case where redisplay falls back to an
           ;; ISO 10646-1 font at runtime.
           ((eq 'x (frame-type frame))

@@ -270,8 +270,6 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
       
       The charset and coding-system Lisp API's
       
-      The CCL conversion language for writing encoding conversions
-      
       The Latin-Unity package for unifying Latin charsets
 
    man/internals/internals.texi (the Internals manual)
@@ -285,8 +283,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
       
       "MULE Character Sets and Encodings" -- yet another intro
       to characters, encodings, etc; #### Merge with the
-      above info; also some documentation of Japanese EUC and JIS7,
-      and CCL internals
+      above info; also some documentation of Japanese EUC and JIS7
 
    text.h -- info about specific XEmacs-C API's for handling internal and
              external text
@@ -847,7 +844,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
    ==========================================================================
                         New API for char->font mapping
    ==========================================================================
- - ; supersedes charset-registry and CCL;
+ - ; supersedes charset-registry;
    supports all windows systems; powerful enough for Unicode; etc.
  
    (charset-font-mapping charset)
@@ -858,12 +855,9 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
  
    char-table, specifier; elements of char table are either strings (which
    specify a registry or comparable font property, or vectors of a string
-   (same) followed by keyword-value pairs (optional).  The only allowable
-   keyword currently is :ccl-program, which specifies a CCL program to map
-   the characters into font indices.  Other keywords may be added
-   e.g. allowing Elisp fragments instead of CCL programs, also allowed is
-   [inherit], which inherits from the next less-specific char-table in the
-   specifier.
+   (same) followed by keyword-value pairs (optional).  Other keywords may
+   be added; also allowed is [inherit], which inherits from the next
+   less-specific char-table in the specifier.
  
    The preferred interface onto this mapping (which should be portable
    across Emacsen) is
@@ -883,7 +877,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
  #### should get-specifier as well?  Would make it work most like
  #### buffer-local variables.
  
- NB.  set-charset-registry and set-charset-ccl-program are obsoleted.
+ NB.  set-charset-registry is obsoleted.
  
    ==========================================================================
                  Implementing fixed-width 8,16,32 bit buffer optimizations
@@ -1265,7 +1259,6 @@ Eistring the_eistring_malloc_zero_init = { 0, 0, 0, 0, 1, 0, 0 };
 /* Table of number of bytes in the string representation of a character
    indexed by the first byte of that representation. */
 
-#ifdef UNICODE_INTERNAL
 const Bytecount rep_bytes_by_first_byte[256] =
 { /* 0x00 - 0x7f are for straight ASCII */
   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -1323,53 +1316,12 @@ const Bytecount rep_bytes_by_first_byte[256] =
   4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6,
   (Bytecount) (DEADBEEF_CONSTANT), (Bytecount) (DEADBEEF_CONSTANT)
 };
-#else
-/* #### Maybe this table should be derived programmatically, at least
-   the parts from 0x80 - 0x9D. */
-const Bytecount rep_bytes_by_first_byte[0xA0] =
-{ /* 0x00 - 0x7f are for straight ASCII */
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  /* 0x80 - 0x8c/8d are for Dimension-1 official charsets */
-  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-#ifndef ENABLE_COMPOSITE_CHARS
-  2,
-#else
-  3,
-#endif
-  /* 0x8d/8e - 0x9d are for Dimension-2 official charsets */
-  3, 3,
-  /* 0x9e is for Dimension-1 private charsets */
-  /* 0x9f is for Dimension-2 private charsets */
-  3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4
-};
-#endif /* UNICODE_INTERNAL */
 
 
-#ifdef UNICODE_INTERNAL
 /* For UTF-8 conversion */
 unsigned int utf8_offsets_by_rep_bytes[7] = {0, 0, 0x3080, 0xE2080, 0x03C82080,
 					     0xFA082080U, 0x82082080U};
-#endif /* UNICODE_INTERNAL */
 
-#ifdef ENABLE_COMPOSITE_CHARS
-
-/* Hash tables for composite chars.  One maps string representing
-   composed chars to their equivalent chars; one goes the
-   other way. */
-Lisp_Object Vcomposite_char_char2string_hash_table;
-Lisp_Object Vcomposite_char_string2char_hash_table;
-
-static int composite_char_row_next;
-static int composite_char_col_next;
-
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 /* For UTF-8 conversion */
 
@@ -1396,7 +1348,6 @@ Fixnum char_code_limit;
 Bytecount
 non_ascii_set_itext_ichar (Ibyte *str, Ichar c)
 {
-#ifdef UNICODE_INTERNAL
   /* #### This code is duplicated in encode_unicode_to_dynarr in unicode.c.
      There should be a better way. */
   REGISTER Bytecount bytes;
@@ -1422,17 +1373,6 @@ non_ascii_set_itext_ichar (Ibyte *str, Ichar c)
 
   ASSERT_VALID_ITEXT (str);
   return bytes;
-#else
-  Lisp_Object charset;
-  int c1, c2;
-  Bytecount bytes;
-
-  old_mule_non_ascii_ichar_to_charset_codepoint_raw (c, &charset, &c1, &c2);
-  bytes = old_mule_non_ascii_charset_codepoint_to_itext_raw (charset, c1, c2,
-							     str);
-  text_checking_assert (bytes > 0);
-  return bytes;
-#endif /* UNICODE_INTERNAL */
 }
 
 /* Return the first character from a Mule-encoded string in STR,
@@ -1442,7 +1382,6 @@ non_ascii_set_itext_ichar (Ibyte *str, Ichar c)
 Ichar
 non_ascii_itext_ichar (const Ibyte *str)
 {
-#ifdef UNICODE_INTERNAL
   /* #### Conversion from UTF8 also happens in unicode_convert in unicode.c.
      The algorithm is very different, however (this algorithm is the optimized
      kind from Appendix A of the Unicode Standard, V 2.0).  The other situation
@@ -1471,16 +1410,6 @@ non_ascii_itext_ichar (const Ibyte *str)
   ich = (Ichar) (ch - utf8_offsets_by_rep_bytes[bytes]);
   ASSERT_VALID_ICHAR (ich);
   return ich;
-#else /* not UNICODE_INTERNAL */
-  Lisp_Object charset;
-  int c1, c2;
-  Ichar ich;
-
-  old_mule_non_ascii_itext_to_charset_codepoint_raw (str, &charset, &c1, &c2);
-  ich = old_mule_non_ascii_charset_codepoint_to_ichar_raw (charset, c1, c2);
-  ASSERT_VALID_ICHAR (ich);
-  return ich;
-#endif /* UNICODE_INTERNAL */
 }
 
 /* Convert a charset codepoint (guaranteed not to be ASCII) into a
@@ -1504,368 +1433,6 @@ non_ascii_charset_codepoint_to_itext (Lisp_Object charset, int c1, int c2,
   return set_itext_ichar (ptr, ch);
 }
 
-#ifndef UNICODE_INTERNAL
-
-/* Return whether CH corresponds to a valid Ichar. Do not call this
-   directly.  Use the macro valid_ichar_p() instead. */
-
-Boolint
-old_mule_non_ascii_valid_ichar_p (EMACS_INT ch)
-{
-  int f1, f2, f3;
-
-  /* Must have only lowest 21 bits set */
-  if (ch & ~(CHAR_CODE_LIMIT - 1))
-    return 0;
-
-  f1 = ichar_field1 (ch);
-  f2 = ichar_field2 (ch);
-  f3 = ichar_field3 (ch);
-
-  if (f1 == 0)
-    {
-      /* dimension-1 char */
-      Lisp_Object charset =
-	charset_by_encodable_id (f2 + FIELD2_TO_CHARSET_ID);
-      /* charset exists and of the correct dimension */
-      if (NILP (charset) || XCHARSET_DIMENSION (charset) == 2)
-	return 0;
-      /* octet not out of range */
-      if (f3 < 0x20)
-	return 0;
-      /* check range as per size (94 or 96) of charset */
-      return ((f3 > 0x20 && f3 < 0x7f) || XCHARSET_CHARS (charset, 1) == 96);
-    }
-  else
-    {
-      /* dimension-2 char */
-      Lisp_Object charset =
-	charset_by_encodable_id (f1 <= MAX_ICHAR_FIELD1_OFFICIAL ?
-				 f1 + FIELD1_TO_OFFICIAL_CHARSET_ID :
-				 f1 + FIELD1_TO_PRIVATE_CHARSET_ID);
-      /* charset exists and of the correct dimension */
-      if (NILP (charset) || XCHARSET_DIMENSION (charset) == 1)
-	return 0;
-      /* octets not out of range */
-      if (f2 < 0x20 || f3 < 0x20)
-	return 0;
-#ifdef ENABLE_COMPOSITE_CHARS
-      if (EQ (charset, Vcharset_composite))
-	{
-	  if (UNBOUNDP (Fgethash (make_fixnum (ch),
-				  Vcomposite_char_char2string_hash_table,
-				  Qunbound)))
-	    return 0;
-	  return 1;
-	}
-#endif /* ENABLE_COMPOSITE_CHARS */
-      /* check range as per size (94x94 or 96x96) of charset */
-      return
-	(((f2 != 0x20 && f2 != 0x7F) || XCHARSET_CHARS (charset, 0) == 96) &&
-	 ((f3 != 0x20 && f3 != 0x7F) || XCHARSET_CHARS (charset, 1) == 96));
-    }
-}
-
-/* Separate an Ichar into its components.  The charset of character C is
-   stored in CHARSET, and the position-codes of C are stored in C1 and C2.
-   A dimension-1 character has a C1 of 0.  */
-
-void
-old_mule_non_ascii_ichar_to_charset_codepoint_raw (Ichar c,
-						   Lisp_Object *charset,
-						   int *c1, int *c2)
-{
-  text_checking_assert (c >= 0x80);
-  ASSERT_VALID_ICHAR (c);
-  if (c <= 0x9F)
-    {
-      *charset = Vcharset_control_1;
-      *c1 = 0;
-      *c2 = (int) c;
-    }
-  else
-    {
-      *charset = charset_by_encodable_id (old_mule_ichar_charset_id (c));
-      *c1 = XCHARSET_DIMENSION (*charset) == 1 ? 0 : ichar_field2 (c);
-      *c2 = ichar_field3 (c);
-      if (XCHARSET_OFFSET (*charset, 0) >= 128)
-	*c1 += 128;
-      if (XCHARSET_OFFSET (*charset, 1) >= 128)
-	*c2 += 128;
-    }
-  ASSERT_VALID_CHARSET_CODEPOINT (*charset, *c1, *c2);
-}
-
-/* Convert a character in the internal string representation (guaranteed
-   not to be ASCII) into a charset codepoint. */
-void
-old_mule_non_ascii_itext_to_charset_codepoint_raw (const Ibyte *ptr,
-						   Lisp_Object *charset,
-						   int *c1, int *c2)
-{
-  int id;
-
-  text_checking_assert (!byte_ascii_p (*ptr));
-  ASSERT_VALID_ITEXT (ptr);
-
-  if (*ptr == LEAD_BYTE_PRIVATE_1)
-    id = byte_id_to_private_charset_id (*++ptr, 1);
-  else if (*ptr == LEAD_BYTE_PRIVATE_2)
-    id = byte_id_to_private_charset_id (*++ptr, 2);
-  else
-    id = byte_id_to_official_charset_id (*ptr);
-
-  *charset = charset_by_encodable_id (id);
-  if (XCHARSET_DIMENSION (*charset) == 2)
-    *c1 = *++ptr & 0x7F;
-  else
-    *c1 = 0;
-  *c2 = *++ptr & 0x7F;
-  if (XCHARSET_OFFSET (*charset, 0) >= 128)
-    *c1 += 128;
-  if (XCHARSET_OFFSET (*charset, 1) >= 128)
-    *c2 += 128;
-  if (EQ (*charset, Vcharset_control_1))
-    *c2 -= 0x20;
-
-  ASSERT_VALID_CHARSET_CODEPOINT (*charset, *c1, *c2);
-}
-
-Ichar
-old_mule_non_ascii_charset_codepoint_to_ichar_raw (Lisp_Object charset,
-						   int c1, int c2)
-{
-  Ichar retval;
-
-  text_checking_assert (!EQ (charset, Vcharset_ascii));
-  ASSERT_VALID_CHARSET_CODEPOINT (charset, c1, c2);
-  if (EQ (charset, Vcharset_control_1))
-    retval = c2;
-  else
-    {
-      int id = XCHARSET_ID (charset);
-      if (id > MAX_ENCODABLE_CHARSET_ID)
-	return -1;
-      c1 &= 127;
-      c2 &= 127;
-      if (XCHARSET_DIMENSION (charset) == 1)
-	retval = ((id - FIELD2_TO_CHARSET_ID) << 7) | (c2);
-      else
-	retval =
-	  ((id - (id >= MIN_PRIVATE_CHARSET_ID ?
-		  FIELD1_TO_PRIVATE_CHARSET_ID :
-		  FIELD1_TO_OFFICIAL_CHARSET_ID)) << 14) |
-	  ((c1) << 7) | (c2);
-    }
-
-  ASSERT_VALID_ICHAR (retval);
-  return retval;
-}
-
-/* Convert a charset codepoint (guaranteed not to be ASCII) into a
-   character in the old-Mule internal string representation.  Return number
-   of bytes written out. */
-
-Bytecount
-old_mule_non_ascii_charset_codepoint_to_itext_raw (Lisp_Object charset,
-						   int c1, int c2, Ibyte *ptr)
-{
-  Ibyte *p = ptr;
-  int id = XCHARSET_ID (charset);
-
-  text_checking_assert (!EQ (charset, Vcharset_ascii));
-  ASSERT_VALID_CHARSET_CODEPOINT (charset, c1, c2);
-
-  /* We are only called as a result of breaking a character into charset
-     and octets; so non-encodable charsets that cannot form a character
-     should never occur */
-  text_checking_assert (id <= MAX_ENCODABLE_CHARSET_ID);
-
-  if (EQ (charset, Vcharset_control_1))
-    c2 += 0x20;
-
-  if (id >= MIN_PRIVATE_CHARSET_ID)
-    {
-    *p++ = (XCHARSET_DIMENSION (charset) == 1 ? LEAD_BYTE_PRIVATE_1 :
-	    LEAD_BYTE_PRIVATE_2);
-    *p++ = private_charset_id_to_byte_id (id, XCHARSET_DIMENSION (charset));
-    }
-  else
-    *p++ = official_charset_id_to_byte_id (id);
-  if (XCHARSET_DIMENSION (charset) == 2)
-    *p++ = c1 | 0x80;
-  *p++ = c2 | 0x80;
-
-  ASSERT_VALID_ITEXT (ptr);
-  return (p - ptr);
-}
-
-int
-old_mule_ichar_columns (Ichar c)
-{
-  return XCHARSET_COLUMNS (charset_by_encodable_id
-			   (old_mule_ichar_charset_id (c)));
-}
-
-int
-old_mule_ichar_to_unicode (Ichar chr, enum converr fail)
-{
-  ASSERT_VALID_ICHAR (chr);
-  text_checking_assert (chr >= 256); /* The inline function should handle
-                                        ASCII, control-1, Latin 1. */
-  {
-    int c1, c2;
-    Lisp_Object charset;
-
-    old_mule_non_ascii_ichar_to_charset_codepoint_raw (chr, &charset, &c1,
-						       &c2);
-    return charset_codepoint_to_unicode (charset, c1, c2, fail);
-  }
-}
-
-/* @@#### This is a big kludge.  It could fail, e.g., if the predicate in
-   question triggers a recursive call to old_mule_unicode_to_ichar().
-   It would also fail if we parallelized XEmacs (not bloody likely).
-   A better fix is to change the predicate to take an extra "void *" argument
-   and add an extra void * argument to all functions that take a predicate
-   argument (yuck).  Alternatively, make the predicate argument a structure
-   and have it contain the predicate and extra argument.  That way there's
-   only one argument, a structure. */
-static charset_pred omu2i_kludge_predicate;
-
-static int
-omu2i_predicate (Lisp_Object charset)
-{
-  return (old_mule_charset_encodable (charset) &&
-	  omu2i_kludge_predicate (charset));
-}
-
-/* Convert a Unicode codepoint to an Ichar.  Return value will correspond
-   to FAIL -- possibly (Ichar) -1, a substituted character, or something
-   else. */
-
-Ichar
-old_mule_unicode_to_ichar (int code, Lisp_Object precarray,
-			   charset_pred predicate, enum converr fail)
-{
-  Lisp_Object charset;
-  int c1, c2;
-  charset_pred mypred;
-
-  /* This shortcut depends on the representation of an Ichar, see text.c.
-     It could potentially be extended to 0x80 to 0x9F, if we bothered to
-     keep track of whether there are any Unicode mappings in the range
-     0x80 to 0x9F that override Control-1, similar to what we do below
-     for ASCII.
-
-     Note that it may _not_ be extended to U+00A0 to U+00FF (many ISO 8859
-     coded character sets have points that map into that region, so this
-     function is many-valued).
-  */
-  if (code <= 0x7F && !XPRECEDENCE_ARRAY (precarray)->has_overriding_ascii
-      && (!predicate || (*predicate) (Vcharset_ascii)))
-    return (Ichar) code;
-
-  /* Convert to a charset codepoint, but ignore charsets that can't be
-     encoded into text */
-  if (!predicate)
-    mypred = old_mule_charset_encodable;
-  else
-    {
-      mypred = omu2i_predicate;
-      omu2i_kludge_predicate = predicate;
-    }
-  unicode_to_charset_codepoint_raw (code, precarray, mypred,
-				    &charset, &c1, &c2);
-  if (NILP (charset))
-    HANDLE_ICHAR_ERROR ("Can't convert Unicode codepoint to character",
-			make_fixnum (code), fail);
-  return charset_codepoint_to_ichar (charset, c1, c2, CONVERR_FAIL);
-}
-
-static Ichar
-old_mule_round_up_to_valid_ichar (int charpos)
-{
-  int i, dim;
-
-  /* Within a particular dimension (1 or 2), charset ID order corresponds
-     to character order.  Furthermore, all dimension-1 characters are less
-     than all dimension-2 characters.  This is not the case with charset
-     ID's, however.  So we have to loop twice over the range of encodable
-     ID's, once per dimension.  We could shorten things somewhat by using
-     more specific knowledge about exactly which ID's are assigned to which
-     dimensions, but that would be more fragile, and it's unlikely that
-     this way takes a significant amount of time as there are only 225 or
-     so possible encodable ID's. */
-  for (dim = 1; dim <= 2; dim++)
-    {
-      for (i = MIN_ENCODABLE_CHARSET_ID; i <= MAX_ENCODABLE_CHARSET_ID; i++)
-	{
-	  Lisp_Object charset = charset_by_encodable_id (i);
-	  if (!NILP (charset) && XCHARSET_DIMENSION (charset) == dim)
-	    {
-	      int l1, l2, h1, h2;
-	      Ichar minchar, maxchar;
-	      get_charset_limits (charset, &l1, &l2, &h1, &h2);
-	      minchar = charset_codepoint_to_ichar (charset, l1, l2,
-						    CONVERR_ABORT);
-	      maxchar = charset_codepoint_to_ichar (charset, h1, h2,
-						    CONVERR_ABORT);
-	      /* Either we are between charsets, or in a gap within a
-		 charset. */
-	      if (charpos < minchar)
-		/* We are between charsets */
-		return minchar;
-	      if (charpos < maxchar)
-		{
-		  /* We are in a gap.  The gaps aren't more than 34 characters
-		     wide, so just move up till we find the end of the gap. */
-		  while (!valid_ichar_p (charpos))
-		    charpos++;
-		  return charpos;
-		}
-	    }
-	}
-    }
-
-  return -1;
-}
-
-static Ichar
-old_mule_round_down_to_valid_ichar (int charpos)
-{
-  int i, dim;
-
-  for (dim = 2; dim >= 1; dim--)
-    {
-      for (i = MAX_ENCODABLE_CHARSET_ID; i >= MIN_ENCODABLE_CHARSET_ID; i--)
-	{
-	  Lisp_Object charset = charset_by_encodable_id (i);
-	  if (!NILP (charset) && XCHARSET_DIMENSION (charset) == dim)
-	    {
-	      int l1, l2, h1, h2;
-	      Ichar minchar, maxchar;
-	      get_charset_limits (charset, &l1, &l2, &h1, &h2);
-	      minchar = charset_codepoint_to_ichar (charset, l1, l2,
-						    CONVERR_ABORT);
-	      maxchar = charset_codepoint_to_ichar (charset, h1, h2,
-						    CONVERR_ABORT);
-	      if (charpos > maxchar)
-		return maxchar;
-	      if (charpos > minchar)
-		{
-		  while (!valid_ichar_p (charpos))
-		    charpos--;
-		  return charpos;
-		}
-	    }
-	}
-    }
-
-  return -1;
-}
-
-#else /* if defined (UNICODE_INTERNAL) */
 
 int
 unicode_internal_handle_bad_ichar_to_unicode (Ichar chr, enum converr fail)
@@ -1900,7 +1467,6 @@ unicode_internal_handle_bad_ichar_to_unicode (Ichar chr, enum converr fail)
     }
 }
 
-#endif /* defined (UNICODE_INTERNAL) */
 
 
 /* Take a possibly invalid Ichar value (must be >= 0) and move upwards as
@@ -1913,14 +1479,10 @@ round_up_to_valid_ichar (int charpos)
   text_checking_assert (charpos >= 0);
   if (valid_ichar_p (charpos))
     return (Ichar) charpos;
-#ifdef UNICODE_INTERNAL
   if (valid_unicode_surrogate (charpos))
     return (Ichar) (LAST_UTF_16_SURROGATE + 1);
   text_checking_assert (charpos >= CHAR_CODE_LIMIT);
   return -1;
-#else
-  return old_mule_round_up_to_valid_ichar (charpos);
-#endif
 }
 
 /* Take a possibly invalid Ichar value (must be >= 0) and move downwards as
@@ -1932,14 +1494,10 @@ round_down_to_valid_ichar (int charpos)
   text_checking_assert (charpos >= 0);
   if (valid_ichar_p (charpos))
     return (Ichar) charpos;
-#ifdef UNICODE_INTERNAL
   if (charpos >= CHAR_CODE_LIMIT)
     return CHAR_CODE_LIMIT - 1;
   text_checking_assert (valid_unicode_surrogate (charpos));
   return (Ichar) (FIRST_UTF_16_SURROGATE - 1);
-#else
-  return old_mule_round_down_to_valid_ichar (charpos);
-#endif
 }
 
 /****************************************************************************/
@@ -5182,44 +4740,23 @@ These are equivalent to:
 
 All codes above are two decimal numbers except for Big Five and ANSI
 Z39.64, which we don't support.  We add 32 to each of the decimal numbers.
-Big Five is split in a rather hackish fashion into two charsets,
-`chinese-big5-1' and `chinese-big5-2', due to its excessive size (94x157),
-with the first codepoint in the range 0xA1 to 0xFE and the second in the range
-0x40 to 0x7E or 0xA1 to 0xFE.  `decode-big5-char' is used to generate the char
-from its codes, and `encode-big5-char' extracts the codes.
+Big Five (94x157) is handled as one charset, `chinese-big5'.
+`decode-big5-char' is used to generate the char from its codes, and
+`encode-big5-char' extracts the codes; the expression
+(make-char 'chinese-big5 164 116) can be used as well.
 
-Note that there are two different internal formats for characters:
+The internal representation of a character is a Unicode codepoint \(the
+"unicode-internal" representation; ADR 0006).  XEmacs tries to hide the
+internal representation of characters as much as possible.  Conversion from
+Unicode codepoints to charset codepoints is a one-to-many operation, and
+requires a charset precedence list to determine which of many charsets to
+choose from.  This means that conversion from a character to a charset
+codepoint (`char-charset', `char-octet', `split-char') uses a charset
+precedence list.
 
-1. ("Unicode-internal", configured `--with-unicode-internal')
-   An integer representing a Unicode codepoint.
-
-2. ("old-Mule", configured `--with-unicode-internal=no')
-   An integer that internally encodes a national character set (e.g. ISO-8859-1
-   or GB-2312) and associated codepoint.  This is the old Mule representation.
-   This is a flawed representation because what is the same character from a
-   logical standpoint can have multiple representations. (This is a particular
-   problem with accented Latin characters.)
-
-Note that the two representations agree in encoding ASCII in the range 0-127
-and ISO-8859-1 in the range 128-255.
-
-XEmacs tries to hide the internal representation of characters as much as
-possible, but it is not completely possible to hide the difference between the
-two representations because of the explicit encoding of a charset or lack
-thereof in the character.  Conversion from Unicode codepoints to charset
-codepoints is a one-to-many operation, and requires a charset precedence list
-to determine which of many charsets to choose from.  This means:
-
--- In a Unicode-internal world, conversion from a character to a charset
-   codepoint (`char-charset', `char-octet', `split-char') uses a charset
-   precedence list.
-
--- In an old Mule-internal world, conversion from a Unicode codepoint to
-   a character (`make-char') uses a charset precedence list.
-
-In all cases, the precedence list is optional; when not specified, a
-default list is used.  See `unicode-to-char' for more information on
-charset precedence lists.
+The precedence list is optional; when not specified, a default list is
+used.  See `unicode-to-char' for more information on charset precedence
+lists.
 
 For compatibility, if CHARSET is `control-1', OCTET1 is first coerced (using
 logical AND and OR) to the range 128-159, and for other values of CHARSET,
@@ -5230,10 +4767,8 @@ Note that there are various ways of representing a character:
 
 1. A character object, as returned by `make-char' or `unicode-to-char'.
 
-2. An integer, the raw internal representation of a character.  With
-   Unicode-internal, this will simply be a Unicode codepoint.  With old-Mule,
-   this will be a 21-bit number in which the charset and octets have been
-   encoded in different bit fields.
+2. An integer, the raw internal representation of a character: simply a
+   Unicode codepoint.
 
 3. A charset codepoint, consisting of a symbol naming a charset
    (alternatively, a charset object as returned by `get-charset') and
@@ -5267,10 +4802,10 @@ codepoint, regardless of whether these codepoints are encapsulated as a
 character object, involve a charset precedence list, which is an optional
 argument.  The following functions make use of a charset precedence list:
 
--- Under Unicode-internal, `char-to-charset-codepoint', along with
-   `split-char', `char-charset' and `char-octet'.
--- Under old-Mule, `unicode-to-char'.
--- In all circumstances, `unicode-to-charset-codepoint'.
+-- `char-to-charset-codepoint', along with `split-char', `char-charset'
+   and `char-octet'.
+-- `unicode-to-char'.
+-- `unicode-to-charset-codepoint'.
 */
        (charset, octet1, octet2, handle_error))
 {
@@ -5324,17 +4859,16 @@ DEFUN ("unicode-to-char", Funicode_to_char, 1, 3, 0, /*
 Convert Unicode codepoint to char.
 
 Attempts to generate a character from a particular Unicode codepoint, which
-should be a non-negative integer.  When the new Unicode-internal
-representation is used, the conversion is quite direct and there are no
+should be a non-negative integer.  The internal representation is
+Unicode-internal, so the conversion is quite direct and there are no
 errors.
 
 See `make-char' for more information about characters.
 
-When the old-Mule internal representation is used, there are multiple
-possible return values; the particular value returned will reflect the
-given charset precedence list, or the default precedence.  The codepoint
-will be converted according to BUFFER-OR-PRECEDENCE-LIST.  This is either a
-Unicode precedence list, a buffer (use that buffer's precedence list, see
+The particular value returned reflects the given charset precedence list,
+or the default precedence.  The codepoint will be converted according to
+BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list, a
+buffer (use that buffer's precedence list, see
 `set-buffer-unicode-precedence-list'), or nil (use the current buffer's
 precedence list).
 
@@ -5350,15 +4884,6 @@ determined by concatenating the buffer-specific Unicode precedence list
 \(see `set-default-unicode-precedence-list'), and the list of all charsets;
 converting tags to their corresponding charsets using
 `charset-tag-to-charset-list'; and removing any duplicates.
-
-Under old-Mule, if the UNICODE codepoint would not otherwise be converted
-to an XEmacs character, and a buffer or nil was given as the argument to
-BUFFER-OR-PRECEDENCE LIST, a new XEmacs character will be created for it in
-one of the `jit-ucs-charset' Mule character sets, and that character will
-be returned. (More specifically, this will happen when the list of charsets
-to be consulted includes `jit-ucs-charset-0', which will be the case for
-buffer-local Unicode precedence lists, since they list all existing
-charsets in some order.)
 
 HANDLE-ERROR controls error behavior:
 
@@ -5393,9 +4918,7 @@ character in the character set (see `make-char').
 
 Use this function in place of `split-char'.
 
-When a Unicode internal representation is used (--with-unicode-internal
-option to configure), CH will be converted according to
-BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
+CH will be converted according to BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
 `unicode-to-char'), a buffer (use that buffer's precedence list, see
 `set-buffer-unicode-precedence-list'), or nil (use the current buffer's
 precedence list).  The returned charset is determined by searching the list
@@ -5465,9 +4988,7 @@ A charset codepoint is a list of a charset symbol (typically describing a
 national character set) and one or two octets, indexing the particular
 character in the character set (see `make-char').
 
-When a Unicode internal representation is used (--with-unicode-internal
-option to configure), CH will be converted according to
-BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
+CH will be converted according to BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
 `unicode-to-char'), a buffer (use that buffer's precedence list, see
 `set-buffer-unicode-precedence-list'), or nil (use the current buffer's
 precedence list).  The returned charset is determined by searching the list
@@ -5515,9 +5036,7 @@ character set); see `make-char'.
 This function is exactly equivalent to the expression
 \(first (char-to-charset-codepoint CH PRECEDENCE-LIST HANDLE-ERROR)).
 
-When a Unicode internal representation is used (--with-unicode-internal
-option to configure), CH will be converted according to
-BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
+CH will be converted according to BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
 `unicode-to-char'), a buffer (use that buffer's precedence list, see
 `set-buffer-unicode-precedence-list'), or nil (use the current buffer's
 precedence list).  The returned charset is determined by searching the list
@@ -5555,8 +5074,7 @@ This function is for compatibility; consider using `char-to-charset-codepoint'
 instead.  See `char-to-charset-codepoint' for the semantics of
 BUFFER-OR-PRECEDENCE-LIST and HANDLE-ERROR.
 
-This function is not very useful when a Unicode internal representation is
-used (--with-unicode-internal option to configure). Specifically, this
+This function is not very useful.  Specifically, this
 function is more or less equivalent to (nth (1+ N) (split-char CH)), but
 returns 0 instead of nil when N=1 and the discovered charset of the character
 has only one dimension.
@@ -5594,9 +5112,7 @@ value is hacked up for compatibility purposes: If the returned charset of
 the character is ISO-2022 compatible, the position codes will be coerced into
 the range [0, 127], even if they should be in the range [128, 255].
 
-When a Unicode internal representation is used (--with-unicode-internal
-option to configure), CH will be converted according to
-BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
+CH will be converted according to BUFFER-OR-PRECEDENCE-LIST.  This is either a Unicode precedence list \(see
 `unicode-to-char'), a buffer (use that buffer's precedence list, see
 `set-buffer-unicode-precedence-list'), or nil (use the current buffer's
 precedence list).  The returned charset is determined by searching the list
@@ -5648,77 +5164,6 @@ Return number of columns a CHARACTER occupies when displayed.
 /*                     composite character functions                    */
 /************************************************************************/
 
-#ifdef ENABLE_COMPOSITE_CHARS
-
-Ichar
-lookup_composite_char (Ibyte *str, int len)
-{
-  Lisp_Object lispstr = make_string (str, len);
-  Lisp_Object ch = Fgethash (lispstr,
-			     Vcomposite_char_string2char_hash_table,
-			     Qunbound);
-  Ichar emch;
-
-  if (UNBOUNDP (ch))
-    {
-      if (composite_char_row_next >= 128)
-	invalid_operation ("No more composite chars available", lispstr);
-      emch = charset_codepoint_to_ichar (Vcharset_composite,
-					 composite_char_row_next,
-					 composite_char_col_next,
-					 CONVERR_SUCCEED);
-      Fputhash (make_char (emch), lispstr,
-	        Vcomposite_char_char2string_hash_table);
-      Fputhash (lispstr, make_char (emch),
-		Vcomposite_char_string2char_hash_table);
-      composite_char_col_next++;
-      if (composite_char_col_next >= 128)
-	{
-	  composite_char_col_next = 32;
-	  composite_char_row_next++;
-	}
-    }
-  else
-    emch = XCHAR (ch);
-  return emch;
-}
-
-Lisp_Object
-composite_char_string (Ichar ch)
-{
-  Lisp_Object str = Fgethash (make_char (ch),
-			      Vcomposite_char_char2string_hash_table,
-			      Qunbound);
-  assert (!UNBOUNDP (str));
-  return str;
-}
-
-DEFUN ("make-composite-char", Fmake_composite_char, 1, 1, 0, /*
-Convert a string into a single composite character.
-The character is the result of overstriking all the characters in
-the string.
-*/
-       (string))
-{
-  CHECK_STRING (string);
-  return make_char (lookup_composite_char (XSTRING_DATA (string),
-					   XSTRING_LENGTH (string)));
-}
-
-DEFUN ("composite-char-string", Fcomposite_char_string, 1, 1, 0, /*
-Return a string of the characters comprising a composite character.
-*/
-       (ch))
-{
-  Ichar emch;
-
-  CHECK_CHAR (ch);
-  emch = XCHAR (ch);
-  if (!EQ (ichar_charset (emch), Vcharset_composite))
-    invalid_argument ("Must be composite char", ch);
-  return composite_char_string (emch);
-}
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 
 /************************************************************************/
@@ -5743,10 +5188,6 @@ syms_of_text (void)
   DEFSYMBOL (Quse_private);
   DEFSYMBOL_MULTIWORD_PREDICATE (Qascii_textp);
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  DEFSUBR (Fmake_composite_char);
-  DEFSUBR (Fcomposite_char_string);
-#endif
 }
 
 void
@@ -5771,18 +5212,6 @@ associated character; check with `char-int-p' if necessary.
 */);
   char_code_limit = CHAR_CODE_LIMIT;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* #### not dumped properly */
-  composite_char_row_next = 32;
-  composite_char_col_next = 32;
-
-  Vcomposite_char_string2char_hash_table =
-    make_lisp_hash_table (500, HASH_TABLE_NON_WEAK, Qequal);
-  Vcomposite_char_char2string_hash_table =
-    make_lisp_hash_table (500, HASH_TABLE_NON_WEAK, Qeq);
-  staticpro (&Vcomposite_char_string2char_hash_table);
-  staticpro (&Vcomposite_char_char2string_hash_table);
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   conversion_in_dynarr_list = Dynarr_new2 (Ibyte_dynarr_dynarr,
 					   Ibyte_dynarr *);

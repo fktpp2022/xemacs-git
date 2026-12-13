@@ -1962,7 +1962,6 @@ w2m (w_char *wp, Ibyte *mp, Lisp_Object charset)
 		      (Fget_charset (Qchinese_sisheng), 0, pzy[i] & 0x7f, mp,
 		       CONVERR_USE_PRIVATE);
 		  else
-		    /* @@#### Correct? */
 		    mp += charset_codepoint_to_itext
 		      (Vcharset_ascii, 0, pzy[i] & 0x7f, mp,
 		       CONVERR_USE_PRIVATE);
@@ -1983,11 +1982,6 @@ w2m (w_char *wp, Ibyte *mp, Lisp_Object charset)
 	    Lisp_Object newchar = charset;
 	    if (EQ (charset, Vcharset_japanese_jisx0208))
 	      newchar = Vcharset_japanese_jisx0212;
-#ifndef UNICODE_INTERNAL
-	    /* @@#### Something very strange about this */
-	    else if (EQ (charset, Vcharset_chinese_big5_1))
-	      newchar = Vcharset_chinese_big5_2;
-#endif /* not UNICODE_INTERNAL */
 	    mp += charset_codepoint_to_itext (newchar, (wc & 0x7f00) >> 8,
 					      wc & 0x007f, mp,
 					      CONVERR_USE_PRIVATE);
@@ -2011,7 +2005,7 @@ m2w (Ibyte *mp, w_char *wp)
       int c1, c2;
       int ch;
 
-      /* @@#### current_buffer dependency */
+      /* Just-in-time Ichar allocation is scoped to current_buffer. */
       buffer_itext_to_charset_codepoint (mp, current_buffer,
 					 &charset, &c1, &c2, CONVERR_FAIL);
       INC_IBYTEPTR (mp);

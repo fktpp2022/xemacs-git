@@ -47,10 +47,7 @@
 	   (japanese-jisx0212 . "Japanese")
 	   (chinese-gb2312 . "Simplified Chinese")
 	   (korean-ksc5601 . "Korean")
-	   ,@(if (find-charset 'chinese-big5-1)
-		 '((chinese-big5-1 . "Traditional Chinese")
-		   (chinese-big5-2 . "Traditional Chinese"))
-	       '((chinese-big5 . "Traditional Chinese"))))))
+	   (chinese-big5 . "Traditional Chinese"))))
   (while l
     (let ((charset (car (car l)))
 	  (registry (cdr (car l))))
@@ -76,10 +73,7 @@
 	   (japanese-jisx0212 . 932)
 	   (chinese-gb2312 . 936)
 	   (korean-ksc5601 . 949)
-	   ,@(if (find-charset 'chinese-big5-1)
-		 '((chinese-big5-1 . 950)
-		   (chinese-big5-2 . 950))
-	       '((chinese-big5 . 950))))))
+	   (chinese-big5 . 950))))
   (while l
     (let ((charset (car (car l)))
 	  (code-page (cdr (car l))))

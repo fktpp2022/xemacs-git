@@ -714,7 +714,7 @@ of the start of the containing expression."
 	  ;; obsolete/compatible support, XEmacs-specific
 	  "compatible-function-alias\\|obsolete-function-alias\\|"
 	  ;; XEmacs-specific, supporting stuff inside of XEmacs
-	  "ccl-program\\|device-method\\*?\\|prefix-command\\|skeleton"
+	  "device-method\\*?\\|prefix-command\\|skeleton"
           "\\)\\)\\|"
 	  ;; Structure declarations.
 	  "\\(class\\|struct\\|type\\)\\)\\>")

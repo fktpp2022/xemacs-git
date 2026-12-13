@@ -80,9 +80,9 @@ set(SRC_CORE_SOURCES
 )
 
 set(SRC_MULE_SOURCES
-  mule-ccl.c
   mule-charset.c
   mule-coding.c
+  icu-detect-helper.c
 )
 
 set(SRC_GUI_SOURCES
@@ -513,7 +513,6 @@ set(SRC_HEADERS
   marker.h
   md5.h
   minibuf.h
-  mule-ccl.h
   mule-charset.h
   mule-coding.h
   mule-wnnfns.h
@@ -701,7 +700,7 @@ if(HAVE_XFT)
   target_include_directories(xemacs-core PUBLIC ${XFT_INCLUDE_DIRS})
 endif()
 
-target_link_libraries(xemacs-core PRIVATE CURL::libcurl)
+target_link_libraries(xemacs-core PRIVATE CURL::libcurl ICU::uc ICU::i18n)
 target_include_directories(xemacs-core PRIVATE ${CURL_INCLUDE_DIRS})
 
 target_compile_definitions(xemacs-core PUBLIC

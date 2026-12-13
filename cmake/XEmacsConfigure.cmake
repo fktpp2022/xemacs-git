@@ -388,10 +388,14 @@ endif()
 
 # --- MULE ---
 if(XEMACS_WITH_MULE)
-  # Configure does NOT set UNICODE_INTERNAL - it uses old Mule representation
-  # set(UNICODE_INTERNAL 1)  -- intentionally NOT set to match configure
   message(STATUS "MULE (multilingual extension) support: enabled")
 endif()
+
+# --- Internal text representation ---
+# The internal text representation is always unicode-internal (UTF-8,
+# ADR 0006); the old-Mule representation and its build-time toggle were
+# removed by ticket 217.
+message(STATUS "Internal representation: unicode-internal (UTF-8)")
 
 # --- Modules / dlopen ---
 if(XEMACS_WITH_MODULES AND HAVE_DLOPEN)
