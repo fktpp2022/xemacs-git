@@ -51,13 +51,10 @@ make check     # run the automated test suite
 After `make`, the working binary is at `bin/xemacs` with its dump
 file `bin/xemacs.dmp`.
 
-The default configuration is **Unicode-internal**: text is held as UTF-8
-internally (`XEMACS_WITH_UNICODE_INTERNAL` is ON).  To build the legacy
-Mule configuration instead, pass the opposite flag:
-
-```bash
-cmake -DXEMACS_WITH_UNICODE_INTERNAL=OFF ..
-```
+The configuration is **Unicode-internal**: text is held as UTF-8
+internally.  This is the only supported internal representation; the
+legacy Mule representation and its build-time switch were removed (ADR
+0006).
 
 You can also build incrementally:
 
@@ -263,18 +260,10 @@ cmake -DXEMACS_WITH_POSTGRESQL=ON ..
 
 #### Internal Text Representation
 
-```bash
-# Unicode-internal representation: UTF-8 as the internal text format
-# (default: ON)
-cmake -DXEMACS_WITH_UNICODE_INTERNAL=ON ..
-
-# Legacy Mule representation, kept for regression bisection
-# (default: OFF)
-cmake -DXEMACS_WITH_UNICODE_INTERNAL=OFF ..
-```
-
-The old-Mule configuration is only reachable while this option is OFF;
-both configurations are covered by the automated test suite.
+The internal text representation is Unicode-internal (UTF-8) and is not
+selectable: the legacy Mule representation, the CCL conversion layer and
+the composite-character support were retired along with the build switch
+that used to select them (ADR 0006).
 
 ```bash
 # Enable MULE (multilingual extension) support (default: ON)

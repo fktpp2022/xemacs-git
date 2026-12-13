@@ -889,13 +889,9 @@ XE_MERGED_ARG([native-sound-lib],
 	[], [])
 dnl
 XE_HELP_SUBSECTION([Internationalization options])
-XE_MERGED_ARG([unicode-internal],
-	AS_HELP_STRING([--with-unicode-internal],[Use Unicode and UTF-8
-	internally for text.  Without this, XEmacs uses an ISO-2022-oriented
-	encoding that explicitly encodes the national character set associated
-	with a char and cannot represent all of Unicode at once. It does,
-	however, work better with native X11 (non-XFT) fonts.]),
-	[], [])
+dnl The internal representation is always unicode-internal (UTF-8); the
+dnl old-Mule representation and the --with-unicode-internal toggle were
+dnl removed by ticket 217.
 XE_KEYWORD_ARG([xim],
 	AS_HELP_STRING([--with-xim==TYPE],[Enable XIM support.  TYPE is `yes', `no', `xlib', or `motif']),
 	[],[],[yes,no,xlib,motif])dnl
@@ -4357,11 +4353,6 @@ test "$with_xft_tabs" = "yes"  && AC_DEFINE(HAVE_XFT_TABS)
 test "$with_xft_gauges" = "yes"  && AC_DEFINE(HAVE_XFT_GAUGES)
 
 
-if test "$with_unicode_internal" = "yes"; then
-  AC_DEFINE(UNICODE_INTERNAL)
-fi
-
-
 if test "$with_default_eol_detection" = "yes"; then
   AC_DEFINE(HAVE_DEFAULT_EOL_DETECTION)
 fi
@@ -6329,8 +6320,7 @@ fi
 
 echo "
 Internationalization:"
-test "$with_unicode_internal" = yes && echo "    -  Unicode and UTF-8 will be used internally for text."
-test "$with_unicode_internal" != yes && echo "    -  The old-Mule format will be used internally for text."
+echo "    -  Unicode and UTF-8 are used internally for text (the only supported representation)."
 test "$with_xim" != no && echo "  Compiling in support for XIM (X11R5+ I18N input method)."
 test "$with_xim" = motif && echo "    - Using Motif to provide XIM support."
 test "$with_xim" = xlib && echo "    - Using raw Xlib to provide XIM support."

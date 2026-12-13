@@ -4,7 +4,6 @@ option(XEMACS_WITH_GNOME "Enable GNOME desktop support" OFF)
 option(XEMACS_WITH_MSW "Enable MS Windows GUI support" OFF)
 
 option(XEMACS_WITH_MULE "Enable MULE (multilingual extension) support" ON)
-option(XEMACS_WITH_UNICODE_INTERNAL "Enable Unicode-internal representation (UTF-8 internal text; OFF selects old-Mule)" ON)
 option(XEMACS_WITH_TOOLBARS "Enable toolbar support" ON)
 option(XEMACS_WITH_WMCOMMAND "Handle WM_COMMAND properly" ON)
 

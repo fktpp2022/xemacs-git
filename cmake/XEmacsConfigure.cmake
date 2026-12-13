@@ -392,13 +392,10 @@ if(XEMACS_WITH_MULE)
 endif()
 
 # --- Internal text representation ---
-if(XEMACS_WITH_UNICODE_INTERNAL)
-  # UTF-8 as the internal text format (ADR 0006).
-  set(UNICODE_INTERNAL 1)
-  message(STATUS "Internal representation: unicode-internal (UTF-8)")
-else()
-  message(STATUS "Internal representation: old-Mule")
-endif()
+# The internal text representation is always unicode-internal (UTF-8,
+# ADR 0006); the old-Mule representation and its build-time toggle were
+# removed by ticket 217.
+message(STATUS "Internal representation: unicode-internal (UTF-8)")
 
 # --- Modules / dlopen ---
 if(XEMACS_WITH_MODULES AND HAVE_DLOPEN)
