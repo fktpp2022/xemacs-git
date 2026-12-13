@@ -2263,7 +2263,7 @@ docstrings code.")
     (if hash-bang-line (insert hash-bang-line))
     ;;
     ;; The magic number of .elc files is ";ELC", or 0x3B454C43.  After that is
-    ;; the file-format version number (19 or 20) as a byte, followed by some
+    ;; the file-format version number as a byte, followed by some
     ;; nulls.  The primary motivation for doing this is to get some binary
     ;; characters up in the first line of the file so that `diff' will simply
     ;; say "Binary files differ" instead of actually doing a diff of two .elc
@@ -2272,9 +2272,13 @@ docstrings code.")
     ;; 0	string		;ELC		XEmacs Lisp compiled file,
     ;; >4	byte		x		version %d
     ;;
+    ;; Version 22 is the unicode-internal format (spec #208): the
+    ;; constants of a compiled file are read as UTF-8, which the older
+    ;; formats cannot express, so the reader refuses every other
+    ;; version instead of misrendering them.
     (insert
      ";ELC"
-     21
+     22
      "\000\000\000\n")
     (insert (format ";;;###coding system: %s\n"
                     (coding-system-name buffer-file-coding-system)))

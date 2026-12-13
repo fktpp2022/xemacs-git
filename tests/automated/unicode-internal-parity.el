@@ -1,7 +1,7 @@
 ;;; unicode-internal-parity.el --- Gate: Lisp-facing parity for unicode-internal
 
 ;; Gate for #214: Lisp code must see modern Unicode semantics under the
-;; UTF-8 internal representation.  Three promised behaviours:
+;; UTF-8 internal representation.  Four promised behaviours:
 ;;
 ;;   1. `(featurep 'unicode-internal)' reports true: the internal
 ;;      representation is always unicode-internal.
@@ -9,6 +9,8 @@
 ;;      representative scripts (Latin, Greek, Cyrillic, Arabic, Hebrew,
 ;;      Devanagari, Thai, Kana, Hangul, Han, symbols, astral, PUA).
 ;;   3. Lisp byte-compiled under this configuration loads back into it.
+;;   4. Bytecode written in an older format is refused, not misloaded
+;;      (spec #208: stale files fail loudly).
 ;;
 ;; Prints PASS or FAIL per check plus a total.  Any failed check makes
 ;; the file signal, which the harness records as an aborted file and
@@ -20,22 +22,23 @@
 
 (require 'bytecomp)
 
-;; The harness evaluates the file twice in one process; start each pass
+;; The harness evaluates this file twice in one process; start each pass
 ;; from zero.
 (defvar uip-passes 0)
 (defvar uip-failures 0)
 (setq uip-passes 0 uip-failures 0)
 
-(defmacro uip-check (form description)
-  "Grade FORM as one gate check and print PASS/FAIL per check.
+(defmacro uip-check (description form)
+  "Grade FORM as one gate check and print PASS/FAIL for DESCRIPTION.
 An error while evaluating FORM counts as a failure, not an abort."
-  `(let ((result (condition-case nil ,form (error nil))))
+  `(let ((desc ,description)
+         (result (condition-case nil ,form (error nil))))
      (if result
 	 (progn
 	   (setq uip-passes (1+ uip-passes))
-	   (princ (format "PASS: %s\n" ,description)))
+	   (princ (format "PASS: %s\n" desc)))
        (setq uip-failures (1+ uip-failures))
-       (princ (format "FAIL: %s\n" ,description)))))
+       (princ (format "FAIL: %s\n" desc)))))
 
 (defconst uip-representative-codepoints
   (list #x0000E9		; Latin-1   e with acute
@@ -57,24 +60,24 @@ An error while evaluating FORM counts as a failure, not an abort."
 ;; 1. The feature query reports the configured representation.
 ;; ------------------------------------------------------------------
 (uip-check
- (featurep 'unicode-internal)
- "featurep 'unicode-internal is provided for the single representation")
+ "featurep 'unicode-internal is provided for the single representation"
+ (featurep 'unicode-internal))
 
 (progn
   ;; ----------------------------------------------------------------
   ;; 2. Character APIs return Unicode codepoints.
   ;; ----------------------------------------------------------------
   (dolist (cp uip-representative-codepoints)
-    (uip-check (= (char-to-unicode (int-to-char cp)) cp)
-	       (format "char-to-unicode U+%04X returns the codepoint" cp))
-    (uip-check (= (char-to-int (int-to-char cp)) cp)
-	       (format "char-to-int U+%04X returns the codepoint" cp))
-    (uip-check (= (char-to-int (aref (string (int-to-char cp)) 0)) cp)
-	       (format "string storage of U+%04X keeps the codepoint" cp))
-    (uip-check (= (char-to-int (unicode-to-char cp)) cp)
-	       (format "unicode-to-char U+%04X round-trips" cp)))
-  (uip-check (null (int-to-char #xD800))
-	     "UTF-16 surrogate is not a character")
+    (uip-check (format "char-to-unicode U+%04X returns the codepoint" cp)
+	       (= (char-to-unicode (int-to-char cp)) cp))
+    (uip-check (format "char-to-int U+%04X returns the codepoint" cp)
+	       (= (char-to-int (int-to-char cp)) cp))
+    (uip-check (format "string storage of U+%04X keeps the codepoint" cp)
+	       (= (char-to-int (aref (string (int-to-char cp)) 0)) cp))
+    (uip-check (format "unicode-to-char U+%04X round-trips" cp)
+	       (= (char-to-int (unicode-to-char cp)) cp)))
+  (uip-check "UTF-16 surrogate is not a character"
+	     (null (int-to-char #xD800)))
 
   ;; ----------------------------------------------------------------
   ;; 3. Lisp byte-compiled here loads back here.
@@ -99,18 +102,18 @@ An error while evaluating FORM counts as a failure, not an abort."
 	(progn
 	  (with-temp-file el
 	    (insert fixture-source))
-	  (uip-check (byte-compile-file el)
-		     "fixture byte-compiles under this configuration")
-	  (uip-check (file-exists-p elc) "fixture .elc written")
-	  (uip-check (load elc nil t)
-		     "fixture .elc loads without error")
-	  (uip-check (and (fboundp 'uip-parity-fixture)
+	  (uip-check "fixture byte-compiles under this configuration"
+		     (byte-compile-file el))
+	  (uip-check "fixture .elc written" (file-exists-p elc))
+	  (uip-check "fixture .elc loads without error"
+		     (load elc nil t))
+	  (uip-check "loaded code returns the multibyte constant intact"
+		     (and (fboundp 'uip-parity-fixture)
 			  (string= (car (uip-parity-fixture))
-				   expected-string))
-		     "loaded code returns the multibyte constant intact")
-	  (uip-check (and (fboundp 'uip-parity-fixture)
-			  (= (cdr (uip-parity-fixture)) #x4E2D))
-		     "loaded code computes codepoints correctly"))
+				   expected-string)))
+	  (uip-check "loaded code computes codepoints correctly"
+		     (and (fboundp 'uip-parity-fixture)
+			  (= (cdr (uip-parity-fixture)) #x4E2D))))
       (when (file-exists-p el)
 	(delete-file el))
       (when (file-exists-p elc)
@@ -118,7 +121,67 @@ An error while evaluating FORM counts as a failure, not an abort."
       (when (file-exists-p (concat el "~"))
 	(delete-file (concat el "~")))
       (when (file-exists-p (concat elc "~"))
-	(delete-file (concat elc "~"))))))
+	(delete-file (concat elc "~")))))
+
+  ;; ----------------------------------------------------------------
+  ;; 4. Bytecode written in an older format is refused, loudly.
+  ;;    Spec #208 keeps no compatibility with 21.4-era bytecode: such a
+  ;;    file's constants were produced for the retired internal
+  ;;    representation, so loading it would misrender them.  The reader
+  ;;    must refuse it and say which version it refused.
+  ;; ----------------------------------------------------------------
+  (defconst uip-bytecode-format-version 22
+    "The `;ELC' format version this build writes and accepts.
+Any other version is refused at load time; see spec #208.")
+
+  (defun uip-elc-bytes (file)
+    "Return FILE's bytes verbatim, as a unibyte string."
+    (with-temp-buffer
+      (set-buffer-file-coding-system 'no-conversion)
+      (insert-file-contents file)
+      (buffer-string)))
+
+  (defun uip-write-elc-bytes (file bytes)
+    "Write BYTES to FILE verbatim."
+    (with-temp-file file
+      (set-buffer-file-coding-system 'no-conversion)
+      (insert bytes)))
+
+  (let* ((base (make-temp-name "/tmp/unicode-internal-parity-elc-"))
+	 (el (concat base ".el"))
+	 (elc (concat base ".elc")))
+    (unwind-protect
+	(progn
+	  (with-temp-file el
+	    (insert "(defconst uip-stale-fixture \"stale\")\n"))
+	  (uip-check "the stale-format fixture byte-compiles"
+		     (and (byte-compile-file el) (file-exists-p elc)))
+	  (uip-check (format "the .elc carries format version %d"
+			     uip-bytecode-format-version)
+		     (= (aref (uip-elc-bytes elc) 4)
+			uip-bytecode-format-version))
+	  ;; Version 20 is 21.4's; version 21 is this fork's own
+	  ;; pre-unicode-internal format.  Neither can be represented
+	  ;; correctly under the UTF-8 internals.
+	  (dolist (stale '(20 21))
+	    (let ((old (format "%s-v%d.elc" base stale)))
+	      (uip-write-elc-bytes
+	       old
+	       (let ((bytes (uip-elc-bytes elc)))
+		 (aset bytes 4 stale)
+		 bytes))
+	      (uip-check (format "a version-%d .elc is refused, not loaded"
+				 stale)
+			 (let ((err (condition-case e
+				      (progn (load old nil t) nil)
+				    (error e))))
+			   (and (eq (car err) 'invalid-byte-code)
+				(memq stale (cdr err))))))))
+      (dolist (file (list el elc
+			  (format "%s-v20.elc" base)
+			  (format "%s-v21.elc" base)))
+	(when (file-exists-p file)
+	  (delete-file file))))))
 
 (princ (format "unicode-internal-parity: %d checks, %d failures\n"
 	       (+ uip-passes uip-failures) uip-failures))

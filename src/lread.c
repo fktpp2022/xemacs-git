@@ -760,32 +760,74 @@ do {								\
     internal_bind_int (&load_byte_code_version, load_byte_code_version);
     if (reading_elc)
       {
-	char elc_header[8];
+	char elc_header[512];
 	int num_read;
+	int magic_at = -1;
+	int consumed = 0;
 
-	num_read = Lstream_read (XLSTREAM (lispstream), elc_header, 8);
-	if (num_read < 8
-	    || strncmp (elc_header, ";ELC", 4))
+	num_read = Lstream_read (XLSTREAM (lispstream), elc_header,
+				 sizeof (elc_header));
+	/* The magic is at offset 0 -- unless the byte-compiler copied
+	   the source's "#!" line in front of it, which is the case the
+	   "#!" rewrite above exists for.  Only those two shapes are
+	   accepted, so the version byte is always the byte right after
+	   the magic. */
+	if (num_read >= 8 && 0 == strncmp (elc_header, ";ELC", 4))
+	  {
+	    magic_at = 0;
+	    consumed = 8;
+	  }
+	else if (num_read > 2 && 0 == strncmp (elc_header, ";!", 2))
+	  {
+	    const char *nl =
+	      (const char *) memchr (elc_header, '\n', num_read);
+	    int next = nl ? (int) (nl - elc_header) + 1 : -1;
+
+	    if (next >= 0 && next + 8 <= num_read
+		&& 0 == strncmp (elc_header + next, ";ELC", 4))
+	      {
+		magic_at = next;
+		consumed = next + 8;
+	      }
+	  }
+	if (magic_at < 0)
 	  {
 	    /* Huh?  Probably not a valid ELC file. */
 	    load_byte_code_version = 100;
-	    Lstream_unread (XLSTREAM (lispstream), elc_header, num_read);
+	    if (num_read > 0)
+	      Lstream_unread (XLSTREAM (lispstream), elc_header, num_read);
 	  }
 	else
-	  load_byte_code_version = elc_header[4];
+	  {
+	    load_byte_code_version = elc_header[magic_at + 4];
+	    /* The magic line's bytes are consumed here rather than left
+	       to the reader: the NULs in it are not something the reader
+	       can skip as a comment.  Everything in front of the magic
+	       (the "#!" line) and everything behind the magic line goes
+	       back to the stream. */
+	    if (num_read > consumed)
+	      Lstream_unread (XLSTREAM (lispstream), elc_header + consumed,
+			      num_read - consumed);
+	    if (magic_at > 0)
+	      Lstream_unread (XLSTREAM (lispstream), elc_header, magic_at);
+	  }
       }
     else
       load_byte_code_version = 100;
 
-    /* P2 (#163) bumped the writer to 21.  Version 20 stays readable:
-       every pre-built third-party package in the installed
-       xemacs-packages tree carries 20, and their .elc are semantically
-       unaffected by closure conversion (a compiled lexbound file bakes
-       its environments into its own closures).  Rejecting 20 here would
-       brick the package tree for no gain. */
-    if (load_byte_code_version < 20)
+    /* Spec #208 bumped the writer to 22 and made 22 the floor.  A
+       compiled file's string constants are read in the internal text
+       representation, which is now UTF-8: files from XEmacs 21.4
+       (version 20) and from this fork's pre-unicode-internal builds
+       (version 21) carry constants for the retired ISO-2022-oriented
+       representation, and loading them would misrender rather than
+       crash.  21.4 bytecode compatibility is explicitly not preserved,
+       so every other version is refused here with the version named,
+       and the fix is a recompile. */
+    if (load_byte_code_version < 22)
       {
-        signal_error_2 (Qinvalid_byte_code, "Byte code version not supported",
+        signal_error_2 (Qinvalid_byte_code,
+                        "incompatible bytecode version; recompile",
                         make_fixnum (load_byte_code_version),
                         found);
       }
