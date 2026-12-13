@@ -3,8 +3,8 @@
 ;; Gate for #214: Lisp code must see modern Unicode semantics under the
 ;; UTF-8 internal representation.  Three promised behaviours:
 ;;
-;;   1. `(featurep 'unicode-internal)' reports true when, and only when,
-;;      the build was configured with UNICODE_INTERNAL.
+;;   1. `(featurep 'unicode-internal)' reports true: the internal
+;;      representation is always unicode-internal.
 ;;   2. Character APIs return the actual Unicode codepoint for
 ;;      representative scripts (Latin, Greek, Cyrillic, Arabic, Hebrew,
 ;;      Devanagari, Thai, Kana, Hangul, Han, symbols, astral, PUA).
@@ -16,8 +16,7 @@
 ;;
 ;; The harness evaluates this file twice (interpreted, then
 ;; byte-compiled in memory), so the gate itself is exercised under both
-;; execution modes; checks 2 and 3 are unicode-internal-only promises
-;; and are skipped, not failed, under old-Mule.
+;; execution modes.
 
 (require 'bytecomp)
 
@@ -58,14 +57,12 @@ An error while evaluating FORM counts as a failure, not an abort."
 ;; 1. The feature query reports the configured representation.
 ;; ------------------------------------------------------------------
 (uip-check
- (eq (not (null (featurep 'unicode-internal)))
-     (not (null (string-match-p "--with-unicode-internal"
-				system-configuration-options))))
- "featurep 'unicode-internal matches the configured representation")
+ (featurep 'unicode-internal)
+ "featurep 'unicode-internal is provided for the single representation")
 
-(when (featurep 'unicode-internal)
+(progn
   ;; ----------------------------------------------------------------
-  ;; 2. Character APIs return Unicode codepoints (new configuration).
+  ;; 2. Character APIs return Unicode codepoints.
   ;; ----------------------------------------------------------------
   (dolist (cp uip-representative-codepoints)
     (uip-check (= (char-to-unicode (int-to-char cp)) cp)

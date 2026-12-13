@@ -36,22 +36,6 @@ An error inside BODY counts as a failure, not an abort."
         (incf bsgc-failures)
         (princ (format "FAIL: %s -- %S\n" ,desc (car e)))))))
 
-(defmacro bsgc-unicode-only (desc &rest body)
-  "Run BODY only under unicode-internal; SKIP under old-Mule.
-The split into chinese-big5-1/chinese-big5-2 is still the supported
-representation under old-Mule, so these checks are skipped, not failed."
-  `(if (featurep 'unicode-internal)
-       (progn
-         (incf bsgc-checks)
-         (condition-case e
-             (progn
-               ,@body
-               (princ (format "PASS: %s\n" ,desc)))
-           (error
-            (incf bsgc-failures)
-            (princ (format "FAIL: %s -- %S\n" ,desc (car e))))))
-     (princ (format "SKIP: %s (old-Mule)\n" ,desc))))
-
 (defconst bsgc-level1-bytes "\xB1\x5C\xC1\x70\xA3\x40"
   "Big5 bytes from level 1 (first byte A1-C6: frequently-used range).
 Every pair here is present in the unicode-consortium BIG5.TXT table, so
@@ -116,7 +100,7 @@ Every pair here is present in the unicode-consortium BIG5.TXT table.")
 `chinese-big5-1'/`chinese-big5-2' (made for 21.4 compatibility, which
 this effort explicitly does not preserve) are gone, and the unified
 charset carries the Big5 unicode mapping table."
-  (bsgc-unicode-only "registry reports a single Big5 charset"
+  (bsgc-check "registry reports a single Big5 charset"
     (let ((registered (charset-list))
           (big5-charsets
            (remove-if-not #'(lambda (cs)
@@ -148,7 +132,7 @@ charset carries the Big5 unicode mapping table."
 ;; japanese-jisx0208 first), which is the pre-unification fragmentation
 ;; this ticket exists to remove, not an old-Mule regression.
 (defun bsgc-big5-unified-coverage ()
-  (bsgc-unicode-only "encode-big5-char/decode-big5-char cover both levels"
+  (bsgc-check "encode-big5-char/decode-big5-char cover both levels"
     (let ((level1 (decode-coding-string bsgc-level1-bytes 'big5))
           (level2 (decode-coding-string bsgc-level2-bytes 'big5)))
       (dolist (s (list level1 level2))

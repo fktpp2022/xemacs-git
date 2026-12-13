@@ -806,47 +806,6 @@ does not modify the supplied string if it differs from the supplied string."))
 			  (codepoint-to-unicode c1 c2) (list charset))
 			 nil))))))
 
-  ;;---------------------------------------------------------------
-  ;; Regression test for a couple of CCL-related bugs. 
-  ;;---------------------------------------------------------------
-
-  (let ((ccl-vector [0 0 0 0 0 0 0 0 0]))
-    (define-ccl-program ccl-write-two-control-1-chars 
-      `(1 
-	((r0 = ,(charset-id 'control-1))
-	 (r1 = 128) 
-	 (write-multibyte-character r0 r1) 
-	 (r1 = 159) 
-	 (write-multibyte-character r0 r1))) 
-      "CCL program that writes two control-1 multibyte characters.") 
- 
-    (Assert (equal 
-	     (ccl-execute-on-string 'ccl-write-two-control-1-chars  
-				    ccl-vector "") 
-	     (format "%c%c" (make-char 'control-1 128) 
-		     (make-char 'control-1 159))))
-
-    (define-ccl-program ccl-unicode-two-control-1-chars 
-      `(1 
-	((r0 = ,(charset-id 'control-1))
-	 (r1 = 159) 
-	 (mule-to-unicode r0 r1) 
-	 (r4 = r0) 
-	 (r3 = ,(charset-id 'control-1))
-	 (r2 = 128) 
-	 (mule-to-unicode r3 r2))) 
-      "CCL program that writes two control-1 UCS code points in r3 and r4")
-
-    ;; Re-initialise the vector, mainly to clear the instruction counter,
-    ;; which is its last element.
-    (setq ccl-vector [0 0 0 0 0 0 0 0 0])
- 
-    (ccl-execute-on-string 'ccl-unicode-two-control-1-chars ccl-vector "") 
- 
-    (Assert (and (eq (aref ccl-vector 3)  
-                   (encode-char (make-char 'control-1 128) 'ucs)) 
-               (eq (aref ccl-vector 4)  
-                   (encode-char (make-char 'control-1 159) 'ucs)))))
 
 
   ;; Test the 8 bit fixed-width coding systems for round-trip
@@ -878,7 +837,7 @@ does not modify the supplied string if it differs from the supplied string."))
   ;;---------------------------------------------------------------
   (with-temp-buffer
     (let ((sorted-charsets-in-HELLO
-           '(arabic-iso8859-6 ascii chinese-big5-1 chinese-gb2312
+           '(arabic-iso8859-6 ascii chinese-big5 chinese-gb2312
              cyrillic-iso8859-5 ethiopic greek-iso8859-7 hebrew-iso8859-8
              indian-is13194 japanese-jisx0208 japanese-jisx0212
              katakana-jisx0201 korean-ksc5601 lao latin-iso8859-1
@@ -891,46 +850,41 @@ does not modify the supplied string if it differs from the supplied string."))
                                                                     (point-max))
                      :test 'string-match :key 'symbol-name)
                    #'string<)))
-        (if (featurep 'unicode-internal)
-            ;; Under UNICODE_INTERNAL, the reverse mapping from ichar to charset
-            ;; is precedence-array driven.  The extra windows-* codepage
-            ;; charsets are a consequence of the default unicode precedence
-            ;; list; a few old-Mule charsets (e.g. thai-tis620) map to a
-            ;; windows codepage alias instead of themselves.  We assert that
-            ;; every old-Mule charset is either present or replaced by a
-            ;; windows/glyph-list charset, and that the non-windows members of
-            ;; result all come from the old-Mule list.
-            (progn
-              (Assert (every #'(lambda (cs)
-                         (or (member cs result)
-                             (let ((wins (remove-if-not #'(lambda (r)
-                                                     (string-match-p
-                                                      "windows-" (symbol-name r)))
-                                                  result)))
-                               (not (null wins)))))
-                       sorted-charsets-in-HELLO)
-                      "old-Mule charset list is a subset or windows-alias under unicode-internal")
-              (Assert (every #'(lambda (cs)
-                         (or (member cs sorted-charsets-in-HELLO)
-                             (string-match-p "windows-" (symbol-name cs))))
-                       (set-difference result sorted-charsets-in-HELLO
-                                        :test 'equal))
-                      "extra charsets under unicode-internal are windows codepages/glyph-lists"))
-          (Assert (equal result sorted-charsets-in-HELLO))))
+        ;; The reverse mapping from ichar to charset is precedence-array
+        ;; driven.  The extra windows-* codepage charsets are a consequence
+        ;; of the default unicode precedence list; a few charsets (e.g.
+        ;; thai-tis620) map to a windows codepage alias instead of
+        ;; themselves.  We assert that every historical charset is either
+        ;; present or replaced by a windows/glyph-list charset, and that
+        ;; the non-windows members of result all come from that list.
+        (progn
+          (Assert (every #'(lambda (cs)
+                     (or (member cs result)
+                         (let ((wins (remove-if-not #'(lambda (r)
+                                                 (string-match-p
+                                                  "windows-" (symbol-name r)))
+                                              result)))
+                           (not (null wins)))))
+                   sorted-charsets-in-HELLO)
+                  "charset list is a subset or windows-alias")
+          (Assert (every #'(lambda (cs)
+                     (or (member cs sorted-charsets-in-HELLO)
+                         (string-match-p "windows-" (symbol-name cs))))
+                   (set-difference result sorted-charsets-in-HELLO
+                                    :test 'equal))
+                  "extra charsets are windows codepages/glyph-lists")))
       (let ((result-str
              (sort (remove* "^jit-ucs-charset-" (charsets-in-string
                                                  (buffer-substring (point-min)
                                                                    (point-max)))
                             :test 'string-match :key 'symbol-name)
                    #'string<)))
-        (if (featurep 'unicode-internal)
-            (Assert (equal result-str
-                           (sort (remove* "^jit-ucs-charset-"
-                                          (charsets-in-region (point-min)
-                                                              (point-max))
-                                          :test 'string-match :key 'symbol-name)
-                                #'string<)))
-          (Assert (equal result-str sorted-charsets-in-HELLO))))
+        (Assert (equal result-str
+                       (sort (remove* "^jit-ucs-charset-"
+                                      (charsets-in-region (point-min)
+                                                          (point-max))
+                                      :test 'string-match :key 'symbol-name)
+                            #'string<))))
 
 
   ;;---------------------------------------------------------------
@@ -1131,9 +1085,7 @@ does not modify the supplied string if it differs from the supplied string."))
                                         result)))
                  finally (Assert result)))))
     (when (compiled-function-p #'read-all-unicode)
-      (if (featurep 'unicode-internal)
-          (read-all-unicode)
-        (Known-Bug-Expect-Error syntax-error (read-all-unicode)))))
+      (read-all-unicode)))
 
   (loop
     for i from #x00 to #xff

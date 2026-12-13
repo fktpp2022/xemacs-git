@@ -87,9 +87,6 @@ endif()
 if(XEMACS_WITH_MULE)
   string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-mule'")
 endif()
-if(XEMACS_WITH_UNICODE_INTERNAL)
-  string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-unicode-internal'")
-endif()
 
 add_test(
   NAME config-options-truthful

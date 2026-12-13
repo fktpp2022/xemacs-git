@@ -155,13 +155,10 @@
 
 (defun unicode-internal-pua-gate ()
   "Run all unicode-internal PUA integrity gate tests."
-  ;; PUA-specific checks are unicode-internal-only; skip under old-Mule
-  (if (featurep 'unicode-internal)
-      (progn
-        (uipg-round-trip-test)
-        (uipg-encoding-conversion-test)
-        (uipg-buffer-integrity-test))
-    (princ "SKIP: PUA gate tests run only under unicode-internal\n"))
+  (progn
+    (uipg-round-trip-test)
+    (uipg-encoding-conversion-test)
+    (uipg-buffer-integrity-test))
 
   (princ (format "\n%d checks, %d failures\n" uipg-checks uipg-failures))
   (when (> uipg-failures 0)

@@ -30,11 +30,9 @@
 ;; or FAIL per check plus a total, and exits nonzero on any failure.  It
 ;; asserts configuration and state, never appearance.
 ;;
-;; The buffer-level checks are representation-agnostic and are expected
-;; to stay green under the default old-Mule build too.  The codepoint
-;; checks assert the API promise that is specific to unicode-internal
-;; (a character IS its Unicode codepoint) and are skipped, not failed,
-;; on an old-Mule build.
+;; The codepoint checks assert the API promise of unicode-internal
+;; (a character IS its Unicode codepoint), which is now the only
+;; representation.
 ;;
 ;; The glob in tests/CMakeLists.txt registers this file, so `ctest' runs
 ;; it in the standard invocation; its FAIL_REGULAR_EXPRESSION catches the
@@ -83,14 +81,12 @@
 (defconst uibg-plain "abc"
   "ASCII prefix the probe text is embedded between.")
 
-(message "INFO: internal representation: %s"
-	 (if (featurep 'unicode-internal)
-	     "unicode-internal (UTF-8)" "old-Mule"))
+(message "INFO: internal representation: unicode-internal (UTF-8)")
 
-;; Boot: the binary got this far in batch mode; assert it answered with
-;; one of the two supported multibyte configurations.
+;; Boot: the binary got this far in batch mode; assert it reports the
+;; (single) supported multibyte configuration.
 (uibg-check "boot: the binary reports a supported multibyte configuration"
-  (or (featurep 'unicode-internal) (featurep 'mule)))
+  (featurep 'unicode-internal))
 (uibg-check "boot: utf-8 decode of the probe bytes answers three characters"
   (= (length uibg-cjk) 3))
 
@@ -240,23 +236,20 @@
     (insert uibg-cjk)
     (equal (buffer-string) (concat uibg-plain uibg-cjk "def"))))
 
-;; Codepoints: the public API promise that is specific to
-;; unicode-internal.  An old-Mule build answers its own internal
-;; character values here, so these checks skip rather than fail there.
-(if (featurep 'unicode-internal)
-    (progn
-      (uibg-check "featurep: the unicode-internal feature is provided"
-	(featurep 'unicode-internal))
-      (uibg-check "codepoints: buffer characters answer their Unicode codepoints"
-	(with-temp-buffer
-	  (insert uibg-plain)
-	  (insert uibg-cjk)
-	  (insert "def")
-	  (and (= (char-int (char-after 4)) #x65E5)
-	       (= (char-int (char-after 6)) #x8A9E))))
-      (uibg-check "codepoints: an astral-plane character is one codepoint"
-	(= (char-int (aref uibg-emoji 0)) #x1F600)))
-  (message "SKIP: unicode-internal codepoint checks (old-Mule build)"))
+;; Codepoints: the public API promise of unicode-internal (a character
+;; IS its Unicode codepoint).
+(progn
+  (uibg-check "featurep: the unicode-internal feature is provided"
+    (featurep 'unicode-internal))
+  (uibg-check "codepoints: buffer characters answer their Unicode codepoints"
+    (with-temp-buffer
+      (insert uibg-plain)
+      (insert uibg-cjk)
+      (insert "def")
+      (and (= (char-int (char-after 4)) #x65E5)
+	   (= (char-int (char-after 6)) #x8A9E))))
+  (uibg-check "codepoints: an astral-plane character is one codepoint"
+    (= (char-int (aref uibg-emoji 0)) #x1F600)))
 
 (message "%d checks, %d failures" uibg-checks uibg-failures)
 (when (> uibg-failures 0)
