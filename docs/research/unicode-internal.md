@@ -4,7 +4,7 @@
 
 The **unicode-internal** feature is a major architectural change to XEmacs's internal text representation. It replaces the legacy Mule (Multilingual Extension) encoding — which was ISO-2022-oriented and encoded characters via charset IDs with leading bytes — with **UTF-8** as the internal text format.
 
-**Status: Deferred / Not enabled by default. The feature is conditionally compilable but not actively maintained as a primary build target.**
+**Status: Enabled by default in the CMake build since ticket #216. The legacy old-Mule configuration remains selectable via `-DXEMACS_WITH_UNICODE_INTERNAL=OFF` for regression bisection.**
 
 ---
 
@@ -13,13 +13,8 @@ The **unicode-internal** feature is a major architectural change to XEmacs's int
 ### 1.1 Build Configuration
 
 - The feature is controlled by the `--with-unicode-internal` configure option (or the `UNICODE_INTERNAL` C macro).
-- **In the CMake build system, it is explicitly NOT set.** The `cmake/XEmacsConfigure.cmake` comments state:
-
-  > "Configure does NOT set UNICODE_INTERNAL - it uses old Mule representation"
-
-  All current build directories (`build`, `build_p3`, `build_release`, etc.) have `UNICODE_INTERNAL` undefined.
-
-- The option exists in `configure.ac` (lines 892-900) and defines `UNICODE_INTERNAL` in `config.h` when enabled.
+- **In the CMake build system, it is ON by default** (`cmake/XEmacsOptions.cmake` declares `XEMACS_WITH_UNICODE_INTERNAL ... ON`). A default `cmake ..` therefore selects the Unicode-internal configuration. Passing `-DXEMACS_WITH_UNICODE_INTERNAL=OFF` falls back to the old-Mule representation.
+- `cmake/XEmacsConfigure.cmake` sets `UNICODE_INTERNAL 1` in `config.h` when the option is ON, and adds `--with-unicode-internal` to the recorded configuration options when enabled.
 
 ### 1.2 Code Base Coverage
 
