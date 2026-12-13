@@ -538,10 +538,10 @@ separate_textual_runs_xft_mule (struct buffer *buf,
       FcChar32 ucs4;
       int byte1, byte2;
 
-      /* @@#### This use of CONVERR_SUBSTITUTE is somewhat bogus.
-	 It will substitute a '?' if we can't convert.  Not clear whether
-	 this will work or not.  Problem is that we really shouldn't
-	 be doing things on a charset level. */
+      /* CONVERR_SUBSTITUTE maps an unconvertible char to ASCII '?';
+	 per-character (rather than per-charset) font selection would
+	 avoid this entirely, but the per-charset specifier model is
+	 what this redisplay path is built on. */
       buffer_ichar_to_charset_codepoint (ch, buf, &charset, &byte1, &byte2,
 					 CONVERR_SUBSTITUTE);
 
@@ -622,10 +622,9 @@ separate_textual_runs_mule (struct buffer *buf,
       buffer_ichar_to_charset_codepoint (ch, buf, &charset, &byte1, &byte2,
 					 CONVERR_FAIL);
 
-      /* If we can't convert, substitute a '~' (CANT_DISPLAY_CHAR). */
-      /* @@#### This is extremely bogus.  We want it to substitute the
-	 Unicode replacement character, but there's no charset for this.
-	 We really shouldn't be doing things on a charset level. */
+      /* If we can't convert, substitute a '~' (CANT_DISPLAY_CHAR);
+	 there is no charset to hang U+FFFD on in the per-charset font
+	 model this path uses. */
       if (NILP (charset))
 	{
 	  charset = Vcharset_ascii;

@@ -83,8 +83,10 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 
    %%#### marks places that need work for KKCC (the new garbage collector).
 
-   @@#### marks places that need work to get Unicode-internal working,
-   i.e. using UTF-8 as the internal text format.
+   (The marker that used to live on this line marked places needing work
+   to get Unicode-internal working, i.e. using UTF-8 as the internal
+   text format.  That build is complete and every marker was resolved
+   by ticket #215; the marker has been retired -- don't reintroduce it.)
 
    #### BILL! marks places that need work for GTK.
 

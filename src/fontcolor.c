@@ -1587,8 +1587,9 @@ invalidate_charset_font_caches (Lisp_Object charset)
    it's a cons of (CHARSET . SECOND-STAGE-P).  SECOND-STAGE-P, if set,
    means "try harder to find an appropriate font" and is a very bogus way
    of dealing with the fact that it may not be possible to may a charset
-   directly onto a font; it's used esp. under Windows.  @@#### We need to
-   change this so that MATCHSPEC is just a character.
+   directly onto a font; it's used esp. under Windows.  MATCHSPEC should
+   ideally be just a character, but the per-charset specifier model is
+   what faces.c and the font methods are built on.
 
    When redisplay is building up its structure, and needs font info, it
    calls functions in faces.c such as ensure_face_cachel_complete() (map

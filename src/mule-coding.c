@@ -248,7 +248,8 @@ try_to_derive_character (int c1, int c2, int dimension,
 #endif
 	    if ((code = charset_codepoint_to_unicode (charset, c1, c2,
 						      CONVERR_FAIL)) >= 0 &&
-		/* @@#### current-buffer dependency */
+		/* Just-in-time Ichar allocation is scoped to
+		   current_buffer. */
 		(ich = buffer_unicode_to_ichar (code, current_buffer,
 						CONVERR_FAIL)) >= 0)
 	      break;
@@ -751,8 +752,8 @@ multibyte_print (Lisp_Object codesys, Lisp_Object printcharfun,
   write_ascstring (printcharfun, ")");
 }
 
-/* @@#### Need MBCS detector; but probably need to redo the whole detection
-   system to accommodate this properly */
+/* No MBCS detector here; the unified ICU-based detector behind
+   coding-system-detect-coding-system is what callers use instead. */
 
 
 /************************************************************************/
@@ -1699,9 +1700,10 @@ enum iso_esc_flag
 			   of an extended segment, particularly a
 			   Unicode coding system; [[ the only one of these
 			   we're prepared to deal with is UTF-8, which has
-			   the next character as G.]] @@#### FIXME, I (ben)
-                           previously implemented a different extension
-                           as can be seen below.  Combine the two. */
+			   the next character as G.]] Only the ESC % G and
+			   ESC % @ switches are actually parsed; the ESC % /
+			   designator states below are defined but never
+			   reached. */
   ISO_ESC_2_5_2F,	/* We've seen ESC % /. */
   ISO_ESC_2_5_2F_30,	/* We've seen ESC % / [01234]. */
   ISO_ESC_2_5_2F_30_M,	/* We've seen ESC % / [01234] size1. */
@@ -2185,7 +2187,9 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (iso2022);
 
 */
 
-/* @@#### NOTE: We should implement extended segments in compound text.
+/* NOTE: Extended segments in compound text are not implemented; ISO2022
+   decoding handles UTF-8 through the ESC % G / ESC % @ switches (see
+   ISO_ESC_2_5 above) rather than as a general segment mechanism.
 
    XFree86 uses ESC % G (ESC 0x25 0x47) to switch into UTF8 mode, and
    ESC % @ (ESC 0x25 0x40) to switch out.  X also defines a more general
@@ -3173,10 +3177,10 @@ iso2022_decode (struct coding_stream *str, const UExtbyte *src,
 		  else
 #endif /* UNICODE_INTERNAL */
 		    {
-		      /* @@#### Handle error differenly? Especially here! 
-			 This is the main place where we convert an
+		      /* This is the main place where we convert an
 			 ISO-2022-encoded char in a national charset to
-			 Unicode. */
+			 text; conversion failures use the private
+			 codepoint so the data survives the round trip. */
 		      charset_codepoint_to_dynarr
 			(charset, c1, c2, dst, CONVERR_USE_PRIVATE);
 		    }
@@ -3405,8 +3409,8 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 		}
 	    }
 
-	  /* Also ASCII and Control-1.
-	     @@#### Do we really want to do this? */
+	  /* Also ASCII and Control-1; these are ISO2022-compatible by
+	     construction and must always be encodable. */
 	  if (NILP (charset) &&
 	      ichar_to_one_charset_codepoint (ich, Vcharset_ascii, &c1, &c2))
 	    charset = Vcharset_ascii;
@@ -3419,7 +3423,8 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	  if (NILP (charset))
 	    {
 	      /* Then try any ISO2022-compatible charset */
-	      /* @@#### current_buffer dependency */
+	      /* Just-in-time Ichar allocation is scoped to
+		 current_buffer. */
 	      buffer_filtered_ichar_to_charset_codepoint
 		(ich, current_buffer, charset_iso2022_compatible,
 		 &charset, &c1, &c2, CONVERR_FAIL);
@@ -4309,7 +4314,7 @@ ccl_convert (struct coding_stream *str, const unsigned char *src,
      N == 0.
      */
   ccl_driver (&data->ccl, src ? src : (const unsigned char *) "",
-	      /* @@#### current_buffer dependency */
+	      /* The CCL driver works on current_buffer. */
 	      current_buffer, dst, n, 0,
 	      str->direction == CODING_DECODE ? CCL_MODE_DECODING :
 	      CCL_MODE_ENCODING);

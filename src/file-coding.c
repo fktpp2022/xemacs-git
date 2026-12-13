@@ -6060,8 +6060,8 @@ static Bytecount
 gzip_decode (struct coding_stream *str, const UExtbyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
-  /* @@#### Need to figure out how to properly deal with errors
-     here. */
+  /* A zlib error is reported by returning LSTREAM_ERROR below, which the
+     coding-stream machinery turns into a decode/encode error. */
 
   struct gzip_coding_stream *data = CODING_STREAM_TYPE_DATA (str, gzip);
   int zerr;
@@ -6129,8 +6129,8 @@ static Bytecount
 gzip_encode (struct coding_stream *str, const UExtbyte *src,
 	     Bytecount n, unsigned_char_dynarr *dst)
 {
-  /* @@#### Need to figure out how to properly deal with errors
-     here. */
+  /* A zlib error is reported by returning LSTREAM_ERROR below, which the
+     coding-stream machinery turns into a decode/encode error. */
 
   struct gzip_coding_stream *data = CODING_STREAM_TYPE_DATA (str, gzip);
   int zerr;

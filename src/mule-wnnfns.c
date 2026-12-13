@@ -1962,7 +1962,6 @@ w2m (w_char *wp, Ibyte *mp, Lisp_Object charset)
 		      (Fget_charset (Qchinese_sisheng), 0, pzy[i] & 0x7f, mp,
 		       CONVERR_USE_PRIVATE);
 		  else
-		    /* @@#### Correct? */
 		    mp += charset_codepoint_to_itext
 		      (Vcharset_ascii, 0, pzy[i] & 0x7f, mp,
 		       CONVERR_USE_PRIVATE);
@@ -1984,7 +1983,8 @@ w2m (w_char *wp, Ibyte *mp, Lisp_Object charset)
 	    if (EQ (charset, Vcharset_japanese_jisx0208))
 	      newchar = Vcharset_japanese_jisx0212;
 #ifndef UNICODE_INTERNAL
-	    /* @@#### Something very strange about this */
+	    /* old-Mule splits Big5 into two charsets; a Big5-1 code in
+	       NECSR with the 0x8000 flag continues as Big5-2. */
 	    else if (EQ (charset, Vcharset_chinese_big5_1))
 	      newchar = Vcharset_chinese_big5_2;
 #endif /* not UNICODE_INTERNAL */
@@ -2011,7 +2011,7 @@ m2w (Ibyte *mp, w_char *wp)
       int c1, c2;
       int ch;
 
-      /* @@#### current_buffer dependency */
+      /* Just-in-time Ichar allocation is scoped to current_buffer. */
       buffer_itext_to_charset_codepoint (mp, current_buffer,
 					 &charset, &c1, &c2, CONVERR_FAIL);
       INC_IBYTEPTR (mp);

@@ -996,10 +996,11 @@ x_keysym_to_character (KeySym keysym)
       return make_char ((Ichar) keysym);
     }
 
-  /* @@#### Add support for 0xFE?? and 0xFF?? keysyms
-
-     See http://www.cl.cam.ac.uk/~mgk25/ucs/keysyms.txt
- */
+  /* 0xFE?? and 0xFF?? keysyms (the Unicode-style encodings from
+     http://www.cl.cam.ac.uk/~mgk25/ucs/keysyms.txt) are not handled.
+     Below we do handle the 0x0100vvvv legacy national-charset keysyms
+     (via the switch) and the 0x01000000-0x0110FFFF direct-Unicode
+     keysyms. */
 
   /* Markus Kuhn's spec says keysyms in the range #x01000100 to #x0110FFFF
      and only those should correspond directly to Unicode code points, in

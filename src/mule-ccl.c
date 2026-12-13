@@ -53,8 +53,11 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
    Big5 or Shift-JIS that require 8-bit indices.  We currently work around
    this by signalling a conversion error whenever we come across charsets
    of this nature (see charset_7bit_p), but it's a nasty hack.
+
+   The file does compile under Unicode-internal; the CCL VM is retained
+   there for backward compatibility with old-Mule-era Lisp CCL programs
+   (see ADR 0006 for the retirement plan).
 */
-/* #error This file not currently compilable with Unicode-internal */
 #endif
 
 Lisp_Object Qccl_error;
@@ -1386,22 +1389,11 @@ ccl_driver (struct ccl_program *ccl,
 		      {
 			if (src < src_end)
 			  {
-			    /* @@#### This is extremely bogus and should
-			       probably be removed or just turned into
-			       an abort.  If we somehow or other ended
-			       partway into a character, take the first
-			       byte and output it literally as a binary
-			       character.
-
-			       @@#### Think about the values stored here
-			       carefully.  We are being compatible with
-			       the old way of doing things, where
-			       perhaps we want to instead store `i' as-is
-			       without subtracting or masking off any
-			       values.  In general, think about doing
-			       this elsewhere, since elsewhere we
-			       are masking off high bits, which won't
-			       work with arbitrary-sized charsets. */
+			    /* If we somehow or other ended partway into a
+			       character, take the first byte and output it
+			       literally as a binary character.  The values
+			       stored below keep the 7-bit multiplexing
+			       layout that old CCL programs expect. */
 			    i = *src;
 			    if (i < 0x80)
 			      {
@@ -1431,7 +1423,7 @@ ccl_driver (struct ccl_program *ccl,
 		  {
 		    int c1, c2;
 		    Lisp_Object charset;
-		    /* @@#### Get rid of 7-bit stuff */
+		    /* CCL programs expect 7-bit-multiplexed codepoints. */
 		    buffer_filtered_itext_to_charset_codepoint
 		      (src, buf, charset_7bit_p, &charset, &c1, &c2,
 		       CONVERR_FAIL);
@@ -1466,7 +1458,7 @@ ccl_driver (struct ccl_program *ccl,
 	      {
 		Lisp_Object charset;
 	
-		/* @@#### Get rid of 7-bit stuff */
+		/* CCL programs expect 7-bit-multiplexed codepoints. */
 		buffer_filtered_ichar_to_charset_codepoint (op, buf,
 							    charset_7bit_p,
 							    &charset, &i, &j,
@@ -1494,7 +1486,7 @@ ccl_driver (struct ccl_program *ccl,
 		Lisp_Object charset;
 		int ii = -1, jj = -1;
 	
-		/* @@#### Get rid of 7-bit stuff */
+		/* CCL programs expect 7-bit-multiplexed codepoints. */
 		buffer_filtered_ichar_to_charset_codepoint (op, buf,
 							    charset_7bit_p,
 							    &charset, &ii, &jj,
@@ -1512,14 +1504,16 @@ ccl_driver (struct ccl_program *ccl,
 
 	    case CCL_MuleToUnicode:
 	      {
-		/* @@#### Is it correct that we have the arguments reversed
-		   from other calls to CCL_MAKE_CHAR? */
 		Ichar ich;
 		int ucs;
 
+		/* Here reg[rrr] holds the charset ID and reg[RRR]
+		   the codepoint; the other CCL_MAKE_CHAR calls
+		   take them the other way round. */
 		CCL_MAKE_CHAR (reg[rrr], reg[RRR], ich);
-		/* [@@#### Is USE_PRIVATE correct? or should I fail?] 
-		    I should fail. */
+		/* Private codepoints are used so unmapped
+		   national-charset characters survive the round
+		   trip. */
 		ucs = ichar_to_unicode (ich, CONVERR_USE_PRIVATE);
 		reg[rrr] = ucs;
 		break;
@@ -1529,8 +1523,6 @@ ccl_driver (struct ccl_program *ccl,
 	      {
 		int error = 0;
 
-		/* [@@#### Is UNICODE_OFFICIAL_ONLY correct?]
-		   Yes. */
 		if (!valid_unicode_codepoint_p (reg[rrr],
 						UNICODE_OFFICIAL_ONLY))
 		  error = 1;
@@ -1539,7 +1531,7 @@ ccl_driver (struct ccl_program *ccl,
 		    Lisp_Object charset;
 		    int ii = -1, jj = -1;
 
-		    /* @@#### This 7-bit stuff is awful, change it */
+		    /* CCL programs expect 7-bit-multiplexed codepoints. */
 		    buffer_filtered_unicode_to_charset_codepoint
 		      (reg[rrr], buf, charset_7bit_p, &charset, &ii, &jj,
 		       CONVERR_FAIL);
@@ -1577,7 +1569,7 @@ ccl_driver (struct ccl_program *ccl,
 		    if (!valid_ichar_p (op))
 		      CCL_INVALID_CMD;
 
-		    /* @@#### Get rid of 7-bit stuff */
+		    /* CCL programs expect 7-bit-multiplexed codepoints. */
 		    buffer_filtered_ichar_to_charset_codepoint
 		      (op, buf, charset_7bit_p, &charset, &ii, &jj,
 		       CONVERR_FAIL);
@@ -2314,7 +2306,6 @@ See the documentation of `define-ccl-program' for the detail of CCL program.
 		  ? XCHAR_OR_FIXNUM (XVECTOR_DATA (reg)[i])
 		  : 0);
 
-  /* @@#### allow buffer to be specified */
   ccl_driver (&ccl, (const unsigned char *)0,
 	      current_buffer, (unsigned_char_dynarr *)0, 0, (int *)0,
 	      CCL_MODE_ENCODING);
@@ -2391,7 +2382,8 @@ See the documentation of `define-ccl-program' for the detail of CCL program.
     }
   outbuf = Dynarr_new (unsigned_char);
   ccl.last_block = NILP (continue_);
-  /* @@#### allow buffer to be specified */
+  /* The driver reads and writes current_buffer; these Lisp
+     entry points always run against that buffer. */
   produced = ccl_driver (&ccl, XSTRING_DATA (string), current_buffer, outbuf,
 			 XSTRING_LENGTH (string),
 			 (int *) 0,

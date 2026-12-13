@@ -2269,7 +2269,6 @@ word_boundary_p (struct buffer *buf, Ichar c1, Ichar c2)
     c2 = cmpchar_component (c2, 0, 1);
 #endif
 
-  /* @@#### fix me */
   if (EQ (buffer_ichar_charset_obsolete_me_baby (buf, c1),
 	  buffer_ichar_charset_obsolete_me_baby (buf, c2)))
     {

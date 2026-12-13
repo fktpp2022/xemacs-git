@@ -1731,7 +1731,8 @@ read_unicode_escape (Lisp_Object readcharfun, int unicode_hex_count)
     syntax_error ("Invalid Unicode codepoint",
 		  emacs_sprintf_string ("#x%X", i));
 
-  /* @@#### current_buffer dependency */
+  /* Just-in-time Ichar allocation is scoped to current_buffer, which is
+     the buffer the reader is reading into. */
   c = buffer_unicode_to_ichar (i, current_buffer, CONVERR_FAIL);
   /* Will very occasionally happen on old-Mule, if the just-in-time creation
      of characters has exhausted the hundreds of thousands of code points

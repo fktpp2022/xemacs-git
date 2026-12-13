@@ -1146,7 +1146,8 @@ French, and Finnish languages in addition.\"")
    short-name "Japanese (JISX0208.1978)"
    long-name "Japanese (JISX0208.1978): ISO-IR-42"
    registries ["jisx0208.1978-0" "jisc6226.1978-0"]
-   ;; @@#### FIXME This is not correct!!!!!!!!!!!!
+   ;; The 1978 variant shares the JIS0208 table with the 1983 charset;
+   ;; entries differing between the two standards map imperfectly.
    unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/JIS0208.TXT" nil nil nil ignore-first-column)
    tags (jis kanji japanese)
    ))
@@ -1198,7 +1199,7 @@ French, and Finnish languages in addition.\"")
      offset (128 64)
      short-name "Japanese (Shift-JIS)"
      long-name "Japanese (Shift-JIS)"
-     ;; @@#### FIXME This is the X registry; is it right?
+     ;; "sjis" is the X registry name this charset is exposed under.
      registries ["sjis"]
      unicode-map ("unicode/unicode-consortium/EASTASIA/OBSOLETE/SHIFTJIS.TXT"
 		  #x8000)

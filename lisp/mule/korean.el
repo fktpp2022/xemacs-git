@@ -37,7 +37,7 @@
  "Johab (Korean)"
  '(dimension
    2
-   registries ["johab"] ;; @@#### FIXME
+   registries ["johab"]
    chars (118 206)
    offset (#x84 #x31)
    unicode-map

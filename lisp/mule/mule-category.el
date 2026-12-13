@@ -238,9 +238,10 @@ The descriptions are inserted in a buffer, which is then displayed."
     (japanese-jisx0208	?j "Japanese 2-byte character set")
     (japanese-jisx0212	?j)
     (chinese-gb2312	?c "Chinese GB (China, PRC) 2-byte character set")
-    ;;@@#### This messes up things because it has ASCII and other chars in it.
-    ;;We need to incorporate the GNU Emacs stuff in their characters.el, which has
-    ;;much better category definitions.
+    ;; Not mapped to a category: CNS11643-1 includes ASCII-range and
+    ;; other characters that would pollute the category.  The GNU Emacs
+    ;; characters.el category tables handle this better and could be
+    ;; ported if this ever matters.
     ;;(chinese-cns11643-1	?t "Chinese Taiwan (CNS or Big5) 2-byte character set")
     (chinese-cns11643-2	?t "Chinese Taiwan (CNS or Big5) 2-byte character set")
     ,@(if (find-charset 'chinese-big5-1)
@@ -324,10 +325,10 @@ Each element is a list of a charset, a designator, and maybe a doc string.")
 (defvar kanji-English-Lower  "[ａ-ｚ]")
 (defvar kanji-hiragana "\\cH")
 (defvar kanji-katakana "\\cK")
-;; @@#### HACK FIXME.  The Unicode mappings for these double-width Kanji
-;; characters are the regular Greek/Cyrillic equivalents, and so saving/loading
-;; this file using Unicode-internal messes things up.  To get around this
-;; for the moment, decode things on-the-fly.
+;; The Unicode mappings for these double-width Kanji characters are the
+;; regular Greek/Cyrillic equivalents, so the raw JIS-encoded byte
+;; strings cannot be dumped or loaded through a unicode-internal dump;
+;; they are decoded on the fly from ISO-2022 escape sequences instead.
 (defvar kanji-Greek-Upper
   (decode-coding-string "[\033$B&!\033(B-\033$B&8\033(B]" 'iso-2022-7bit))
 (defvar kanji-Greek-Lower

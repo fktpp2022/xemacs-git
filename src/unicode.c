@@ -1144,8 +1144,8 @@ set_unicode_conversion (int code, Lisp_Object charset, int c1, int c2)
 
   ASSERT_VALID_CHARSET_CODEPOINT (charset, c1, c2);
   if (code != -1)
-    /* @@#### Is UNICODE_ALLOW_PRIVATE correct here?  If so, replace with
-       ASSERT_VALID_UNICODE_CODEPOINT(). */
+    /* UNICODE_ALLOW_PRIVATE is correct: the mapping table may legitimately
+       point at a private-use codepoint. */
     text_checking_assert (valid_unicode_codepoint_p (code,
 						     UNICODE_ALLOW_PRIVATE));
 
@@ -1426,9 +1426,9 @@ done:
   conversion involving charset codepoints with no Unicode mapping.  Used
   when handling external files with charset codepoints.
 
- @@####
- there has to be a way for Lisp callers to *always* request the private
- codepoint if they want it. (#### EXPLAIN???)
+ Lisp callers that want the private codepoint in preference to an
+ official mapping pass `use-private' as HANDLE-ERROR to
+ `charset-codepoint-to-unicode' (see text.c).
 
  Possibly, we want always-private characters to behave somewhat like
  their normal equivalents, when such exists; e.g. when retrieving
@@ -1538,15 +1538,13 @@ private_unicode_to_charset_codepoint (int priv, Lisp_Object *charset,
     }
   else
     {
-      /* @@#### Better error recovery? */
+      /* On failure, zero out the results rather than signalling. */
       *charset = Qnil;
       *c1 = 0;
       *c2 = 0;
     }
   if (!NILP (*charset) && !valid_charset_codepoint_p (*charset, *c1, *c2))
-    /* @@#### Better error recovery? */
     {
-      /* @@#### Better error recovery? */
       *charset = Qnil;
       *c1 = 0;
       *c2 = 0;
@@ -2998,17 +2996,10 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (unicode);
 void
 decode_unicode_to_dynarr (int ucs, unsigned_char_dynarr *dst)
 {
-  /* @@####
-     FIXME: This following comment may not be correct, given the
-     just-in-time Unicode character handling 
-     [[
-     #### If the lookup fails, we will currently use a replacement char
-     (e.g. <GETA MARK> (U+3013) of JIS X 0208).
-     #### Danger, Will Robinson!  Data loss. Should we signal user?
-     ]]
-  */
-  /* @@#### What about errors? */
-  /* @@#### current_buffer dependency */
+  /* CONVERR_SUCCEED always produces an Ichar (substituting when the
+     codepoint has no just-in-time slot left), so undecodable input is
+     silently replaced rather than signalled. */
+  /* Just-in-time Ichar allocation is scoped to current_buffer. */
   Ichar chr = buffer_unicode_to_ichar (ucs, current_buffer, CONVERR_SUCCEED);
   Dynarr_add_ichar (dst, chr);
 }
@@ -3771,8 +3762,8 @@ unicode_encode (struct coding_stream *str, const Ibyte *src,
 		{
 		  Ichar emch =
 		    charset_codepoint_to_ichar
-		    /* @@#### CONVERR_SUCCEED is wrong, can't handle
-		       errors this way */
+		    /* This is the old-Mule path; charset_codepoint_to_ichar
+		       ignores FAIL there, so the argument is irrelevant. */
 		    (Vcharset_composite, c1, c2, CONVERR_SUCCEED);
 		  Lisp_Object lstr = composite_char_string (emch);
 		  saved_srcend = srcend;

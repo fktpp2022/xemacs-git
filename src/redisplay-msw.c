@@ -93,8 +93,9 @@ separate_textual_runs (struct buffer *buf, WCHAR *text_storage,
   while (str < end)
     {
       Ichar ch = itext_ichar (str);
+      /* Split runs on charset changes so each run stays inside one
+	 font. */
       Lisp_Object charset
-        /* @@#### fix me */
         = buffer_ichar_charset_obsolete_me_baby (buf, ch);
 
       if (!EQ (charset, prev_charset))
@@ -982,7 +983,6 @@ mswindows_output_display_block (struct window *w, struct display_line *dl,
   xpos = rb->xpos;
   width = 0;
   if (rb->type == RUNE_CHAR)
-    /* @@#### fix me */
     charset = buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 						     rb->object.chr.ch);
 
@@ -997,7 +997,6 @@ mswindows_output_display_block (struct window *w, struct display_line *dl,
 
       if (rb->findex == findex && rb->type == RUNE_CHAR
 	  && rb->object.chr.ch != '\n' && rb->cursor_type != CURSOR_ON
-	  /* @@#### fix me */
 	  && EQ (charset,
 		 buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 							rb->object.chr.ch)))
@@ -1023,7 +1022,6 @@ mswindows_output_display_block (struct window *w, struct display_line *dl,
 	    {
 	      findex = rb->findex;
 	      xpos = rb->xpos;
-	      /* @@#### fix me */
 	      charset =
 		buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 						       rb->object.chr.ch);

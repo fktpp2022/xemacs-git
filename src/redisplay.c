@@ -1055,7 +1055,6 @@ add_ichar_rune_1 (pos_data *data, int no_contribute_to_line_height)
     }
   else
     {
-      /* @@#### fix me */
       struct window *w = XWINDOW (data->window);
       Lisp_Object charset =
 	buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w), data->ch);

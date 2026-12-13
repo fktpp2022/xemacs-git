@@ -134,8 +134,8 @@
 ;; there. This may be a bug in our use of XIM, or it may a bug in XIM
 ;; itself.
 
-;; @@#### This should probably be integrated into general Unicode handling
-;; of composition sequences.
+;; Composing sequences could be folded into the general Unicode
+;; handling of composition sequences.
 
 ;;; Code:
 

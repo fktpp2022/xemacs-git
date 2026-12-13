@@ -4494,11 +4494,10 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 #else
 		/* Ranges can span charsets.  We depend on the fact that
 		   lead bytes are monotonically non-decreasing as
-		   character values increase.  @@#### This is a fairly
-		   reasonable assumption in general (but DOES NOT WORK in
-		   old Mule due to the ordering of private dimension-1
-		   chars before official dimension-2 chars), and introduces
-		   a dependency on the particular representation. */
+		   character values increase.  This holds under
+		   Unicode-internal; under old-Mule it does not hold, because
+		   private dimension-1 chars sort before official dimension-2
+		   chars, so this block is Unicode-internal only. */
 		{
 		  Ibyte strrlast[MAX_ICHAR_LEN];
 		  set_itext_ichar (strr, (Ichar) first);
@@ -4581,7 +4580,7 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		   are the first or last character, respectively, that uses
 		   this lead byte.
 
-		   @@#### WARNING! In order to determine whether we are the
+		   WARNING! In order to determine whether we are the
 		   first or last character using a lead byte we use and
 		   embed in the code some knowledge of how UTF-8 works --
 		   at least, the fact that the the first character using a
@@ -4590,12 +4589,12 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		   using a particular lead byte has the maximum-numbered
 		   trailing byte in all its trailing bytes.  We abstract
 		   away the actual minimum/maximum trailing byte numbers,
-		   at least.  We could perhaps do this more portably by
-		   just looking at the representation of the character one
-		   higher or lower and seeing if the lead byte changes, but
-		   you'd run into the problem of invalid characters, e.g.
-		   if you're at the edge of the range of surrogates or are
-		   the top-most allowed character.
+		   at least.  This UTF-8 knowledge is what makes the block
+		   Unicode-internal only.  A more portable approach would
+		   look at the representation of the character one higher
+		   or lower and see if the lead byte changes, but that runs
+		   into invalid characters, e.g. at the edge of the
+		   surrogate range or the top of the code space.
 		   */
 		if (first < 0x80)
 		  firstlead = (int) first;
@@ -4752,9 +4751,10 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		(XCHAR_TABLE (BUFFER_MIRROR_SYNTAX_TABLE (lispbuf)), j) ==
 		(enum syntaxcode) k)
 	      fastmap[j] = 1;
-	  /* @@#### To be correct, we need to set the fastmap for any
-	     lead byte any of whose characters can have this syntax code.
-	     This is hard to calculate so we just punt for now. */
+	  /* Optimistically mark every lead byte; computing exactly which
+	     lead bytes can start a char of this syntax code is not worth
+	     the cost, and over-marking only slows the matcher, never
+	     changes the result. */
 	  for (j = 0x80; j < 0x100; j++)
 	    if (ibyte_first_byte_p (j))
 	      fastmap[j] = 1;
@@ -4778,9 +4778,10 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		 (BUFFER_MIRROR_SYNTAX_TABLE (lispbuf)), j) !=
 		(enum syntaxcode) k)
 	      fastmap[j] = 1;
-	  /* @@#### To be correct, we need to set the fastmap for any
-	     lead byte all of whose characters do not have this syntax code.
-	     This is hard to calculate so we just punt for now. */
+	  /* Optimistically mark every lead byte; computing exactly which
+	     lead bytes can start a char without this syntax code is not
+	     worth the cost, and over-marking only slows the matcher,
+	     never changes the result. */
 	  for (j = 0x80; j < 0x100; j++)
 	    if (ibyte_first_byte_p (j))
 	      fastmap[j] = 1;

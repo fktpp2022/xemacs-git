@@ -119,9 +119,9 @@ FROB (2fc00, 31fff);
 
 #undef FROB
 
-/* @@#### If you really do this, you'd have to change
-   the definition of MIN_OFFICIAL_DIM2_CHARSET_ID in text.h to be higher
-   than any of these. */
+/* FIXED_UNICODE_CHARSETS is not currently enabled.  Were it enabled, the
+   definition of MIN_OFFICIAL_DIM2_CHARSET_ID in text.h would have to be
+   higher than every ID here. */
 enum fixed_unicode_charset_id
 {
   CHARSET_ID_UNICODE_0_23FF = 0x8E,  /* Unicode 0-23FF */
@@ -436,8 +436,9 @@ get_charset_iso2022_type (Lisp_Object cs)
    old-Mule encoding, given the dimension, size and offset of the charset.
    Currently, this is similar to but not the same as whether it can be
    encoded as ISO-2022, since the presence of a final byte is
-   unnecessary. @@#### In reality, any charset no bigger than 96x96 can be
-   so encoded; we should relax this restriction. */
+   unnecessary. Any charset no bigger than 96x96 could in principle be
+   so encoded, but this restriction stays until the legacy paths are
+   purged. */
 
 static int
 old_mule_charset_encodable_by_properties (int dimension, int size0, int size1,
@@ -689,7 +690,6 @@ make_charset (int id, int no_init_unicode_tables,
   if (NILP (doc_string))
     doc_string = build_ascstring ("");
   if (NILP (registries))
-    /* @@#### Why shouldn't this be a list? */
     registries = make_vector (0, Qnil);
   if (NILP (short_name))
     short_name = XSYMBOL (name)->name;
@@ -795,7 +795,7 @@ make_charset (int id, int no_init_unicode_tables,
   /* [[ Some charsets are "faux" and don't have names or really exist at
      all except in the charset ID table. ]]
      #### Explain this comment! --ben */
-  assert (!NILP (name)); /* @@#### to figure out what's going on */
+  assert (!NILP (name));
   if (!NILP (name))
     {
       assert (NILP (Fgethash (name, Vcharset_hash_table, Qnil)));
@@ -1919,14 +1919,9 @@ complex_vars_of_mule_charset (void)
 #define MAKE_CSID(foo) CHARSET_ID_##foo
 #endif
 
-  /* @@####
-
-  NOTE NOTE NOTE:
-
-  Currently we still load the unicode tables using
-  `load-unicode-tables' in unicode.el rather than setting the
-  appropriate values below.  Perhaps we should change this, but
-  perhaps we should move the creation of all these charsets into lisp. */
+  /* NOTE: The Unicode mapping tables for these charsets are loaded at
+     Lisp level by `load-unicode-tables' in unicode.el rather than set
+     from the data below. */
 
   staticpro (&Vcharset_ascii);
   Vcharset_ascii =

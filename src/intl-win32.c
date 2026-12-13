@@ -2040,7 +2040,9 @@ mswindows_multibyte_to_unicode_convert (struct coding_stream *str,
 					const UExtbyte *src,
 					Bytecount n, unsigned_char_dynarr *dst)
 {
-  /* @@#### Need to properly handle errors here */
+  /* MB_ERR_INVALID_CHARS is not set in MBTOWC_OPTIONS, so invalid input
+     is silently replaced by the OS conversion (U+FFFD) rather than
+     signalled; this helper does not report conversion errors. */
   unsigned char *new_src = (unsigned char *) src;
   int i;
   struct mswindows_multibyte_to_unicode_coding_stream *data =

@@ -2385,8 +2385,8 @@ very_bogusly_return_only_the_first_needed_font (Lisp_Object string,
   ensure_face_cachel_complete (cachel, domain, XSTRING_DATA (string),
                                XSTRING_LENGTH (string));
 
-  /* @@#### This is majorly bogus.  We are just returning the first font
-     we find, which will be wrong when there are multiple fonts needed. */
+  /* Per-character fallback would need multiple fonts per face; the
+     specifier model hands back a list and we take the first entry. */
   for (i = 0; i < Stynarr_length (cachel->font); i++)
     {
       Lisp_Object font = Stynarr_at (cachel->font, i).value;
@@ -2419,9 +2419,9 @@ update_widget_face (widget_value* wv, Lisp_Image_Instance *ii,
 
   {
     Lisp_Object face = IMAGE_INSTANCE_WIDGET_FACE (ii);
-    /* @@#### Fix me.  This should extract all fonts.  These should somehow
-       get incorporated into the fontList below in XmFontListCreate(),
-       and there should be a way of passing multiple fonts into lwlib. */
+    /* All needed fonts should be incorporated into the fontList below
+       in XmFontListCreate(), but lwlib has no way to accept multiple
+       fonts from one face; pass the first one. */
     Lisp_Font_Instance *fi =
       XFONT_INSTANCE (very_bogusly_return_only_the_first_needed_font
 		      (IMAGE_INSTANCE_WIDGET_TEXT (ii), face, domain));

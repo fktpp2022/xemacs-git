@@ -211,7 +211,6 @@ XLIKE_output_display_block (struct window *w, struct display_line *dl,
   findex = rb->findex;
   xpos = rb->xpos;
   if (rb->type == RUNE_CHAR)
-    /* @@#### fix me */
     charset = buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 						     rb->object.chr.ch);
 
@@ -226,7 +225,6 @@ XLIKE_output_display_block (struct window *w, struct display_line *dl,
 
       if (rb->findex == findex && rb->type == RUNE_CHAR
 	  && rb->object.chr.ch != '\n' && rb->cursor_type != CURSOR_ON
-	  /* @@#### fix me */
 	  && EQ (charset,
 		 buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 							rb->object.chr.ch)))
@@ -253,7 +251,6 @@ XLIKE_output_display_block (struct window *w, struct display_line *dl,
 	    {
 	      findex = rb->findex;
 	      xpos = rb->xpos;
-	      /* @@#### fix me */
 	      charset =
 		buffer_ichar_charset_obsolete_me_baby (WINDOW_XBUFFER (w),
 						       rb->object.chr.ch);

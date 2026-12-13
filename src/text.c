@@ -1723,14 +1723,11 @@ old_mule_ichar_to_unicode (Ichar chr, enum converr fail)
   }
 }
 
-/* @@#### This is a big kludge.  It could fail, e.g., if the predicate in
-   question triggers a recursive call to old_mule_unicode_to_ichar().
-   It would also fail if we parallelized XEmacs (not bloody likely).
-   A better fix is to change the predicate to take an extra "void *" argument
-   and add an extra void * argument to all functions that take a predicate
-   argument (yuck).  Alternatively, make the predicate argument a structure
-   and have it contain the predicate and extra argument.  That way there's
-   only one argument, a structure. */
+/* The extra predicate argument is passed through this file-static slot
+   because charset_pred takes no closure.  A reentrant predicate (one that
+   recursively calls old_mule_unicode_to_ichar()) or a parallel caller
+   would clobber it; single-threaded callers are fine.  A general fix
+   would add a "void *" argument to every predicate-taking entry point. */
 static charset_pred omu2i_kludge_predicate;
 
 static int

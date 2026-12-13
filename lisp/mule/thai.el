@@ -45,7 +45,7 @@
 	  (coding-system thai-tis620)
 	  (coding-priority thai-tis620)
 	  (nonascii-translation . thai-tis620)
-	  ;;(input-method . "thai-kesmanee")@@#### not working in XEmacs quail
+	  ;;(input-method . "thai-kesmanee") ; disabled: does not work in XEmacs quail
 	  (unibyte-display . thai-tis620)
 	  (features thai-util)
 	  (sample-text 

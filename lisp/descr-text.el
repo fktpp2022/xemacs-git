@@ -960,9 +960,9 @@ character)")
 (defun describe-char-display (pos char)
   (let* ((frame (selected-frame))
          (charset (char-charset char))
-	 ;; @@#### We've eliminated ccl-encode-to-ucs-2 and encode-as-utf-8.
-	 ;; But now charsets may more generally be displayed as Unicode.
-	 ;; This whole function is pretty junky.
+	 ;; ccl-encode-to-ucs-2 and encode-as-utf-8 are gone; a charset is
+	 ;; shown as Unicode when it has a `ccl-program' property, the
+	 ;; mechanism kept for old-Mule.
          (ccl (or ;(and (charset-property charset 'encode-as-utf-8)
                   ;     ccl-encode-to-ucs-2)
                   (charset-property charset 'ccl-program)))
