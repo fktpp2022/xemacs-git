@@ -28,8 +28,7 @@
 ;;; Code:
 
 ;; XEmacs; drop the thai-iso8859-11 charset, which is identical to thai-tis620
-;; for our purposes, and confuses the digit-char checks in the test suite on
-;; non-unicode-internal.
+;; for our purposes, and confuses the digit-char checks in the test suite.
 
 (make-coding-system
  'tis-620 'multibyte "Thai/TIS620"

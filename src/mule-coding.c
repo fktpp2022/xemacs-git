@@ -3172,14 +3172,10 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	  /* ---------------------------------------------------- */
 
 	  /* If no ISO2022-compatible charset found, we must encode as
-	     UTF-8 */
-	  else if (NILP (charset) ||
-		   /* This happens when non-Unicode-internal and the
-		      character is stored in the buffer using an
-		      encodable but non-ISO2022-compatible charset,
-		      e.g. jit-ucs-charset-0 */
-		   (!NILP (charset) &&
-		    !charset_iso2022_compatible (charset)))
+	     UTF-8.  The filtered lookup above returns either nil or a
+	     charset that passes `charset_iso2022_compatible', so nil is
+	     the only case that reaches here. */
+	  else if (NILP (charset))
 	    {
 	      /* If the character set is to be encoded as UTF-8, the
 		 escape is always the same. */

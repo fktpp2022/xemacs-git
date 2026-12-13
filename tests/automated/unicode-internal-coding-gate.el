@@ -1,6 +1,13 @@
 ;; unicode-internal-coding-gate.el --- Gate tests for ICU round-trips under UTF-8 internals
 ;; Copyright (C) 2026 XEmacs contributors.
 ;; Ticket #211: ICU coding round-trips verified against UTF-8 internals
+;;
+;; A gate in the sense of GLOSSARY.md: it grades one promised behaviour at
+;; a time, prints PASS or FAIL per check plus a total, and exits nonzero
+;; on any failure.  It needs nothing but XEmacs itself, so it runs
+;; standalone:
+;;
+;;   xemacs -batch -l tests/automated/unicode-internal-coding-gate.el
 
 (require 'bytecomp)
 
@@ -10,6 +17,10 @@
 
 (defvar uicg-checks 0)
 (defvar uicg-failures 0)
+
+;; The harness evaluates this file twice in one process; start each pass
+;; from zero.
+(setq uicg-checks 0 uicg-failures 0)
 
 (defmacro uicg-check (desc &rest body)
   `(progn
@@ -22,6 +33,13 @@
         (incf uicg-failures)
         (princ (format "FAIL: %s -- %S\n" ,desc (car e)))))))
 
+(defmacro uicg-assert (assertion &optional message)
+  "Signal an error unless ASSERTION holds.
+MESSAGE describes the failure.  The check macro catches the error and
+grades the check, so the gate needs no harness-provided `Assert'."
+  `(unless ,assertion
+     (error "%s" (or ,message "assertion failed"))))
+
 ;; ------------------------------------------------------------------
 ;; Shift-JIS and Big5 encode/decode identity through ICU bridge
 ;; ------------------------------------------------------------------
@@ -32,7 +50,7 @@
     (let* ((sjis "\x93\xfa")
            (decoded (decode-coding-string sjis 'shift-jis))
            (reencoded (encode-coding-string decoded 'shift-jis)))
-      (Assert (equal reencoded sjis)))))
+      (uicg-assert (equal reencoded sjis)))))
 
 (defun uicg-big5-round-trip ()
   "Big5 valid sequences round-trip byte-identically through the ICU bridge."
@@ -40,7 +58,7 @@
     (let* ((big5 "\xb1\x5c")
            (decoded (decode-coding-string big5 'big5))
            (reencoded (encode-coding-string decoded 'big5)))
-      (Assert (equal reencoded big5)))))
+      (uicg-assert (equal reencoded big5)))))
 
 (defun uicg-multibyte-round-trip ()
   "ISO-8859-1 round-trips through the multibyte ICU path."
@@ -48,7 +66,7 @@
     (let* ((latin1 "\xbc")
            (decoded (decode-coding-string latin1 'iso-8859-1))
            (reencoded (encode-coding-string decoded 'iso-8859-1)))
-      (Assert (equal reencoded latin1)))))
+      (uicg-assert (equal reencoded latin1)))))
 
 ;; ------------------------------------------------------------------
 ;; Private-charset pseudo-codepoint round-trip (UCS-4)
@@ -65,7 +83,7 @@ without aborting, and encode as CODING_UNENCODABLE per ticket #211."
            (decoded (decode-coding-string s 'greek-iso-8bit-with-esc))
            ;; This should NOT abort under unicode-internal
            (encoded (encode-coding-string decoded 'ucs-4)))
-      (Assert (>= (length encoded) 4) "ucs-4 encoding produced bytes"))))
+      (uicg-assert (>= (length encoded) 4) "ucs-4 encoding produced bytes"))))
 
 ;; ------------------------------------------------------------------
 ;; UCS-4 error-octet round-trip (must not abort)
@@ -83,9 +101,9 @@ robustly (ticket #211)."
       ;; Decode back — must not trigger ASSERT_VALID_ICHAR abort
       (condition-case e
           (let ((back (decode-coding-string encoded 'ucs-4)))
-            (Assert (>= (length back) 0) "back decode succeeded"))
+            (uicg-assert (>= (length back) 0) "back decode succeeded"))
         (error
-         (Assert nil "decode-back errored: %S" (car e)))))))
+         (uicg-assert nil "decode-back errored: %S" (car e)))))))
 
 ;; ------------------------------------------------------------------
 ;; Encoding detection under unicode-internal
@@ -98,22 +116,22 @@ robustly (ticket #211)."
     (with-temp-buffer
       (insert "ABC")
       (let ((coding (detect-coding-region (point-min) (point-max))))
-        (Assert coding "utf-8 sample returns a coding system"))))
+        (uicg-assert coding "utf-8 sample returns a coding system"))))
   (uicg-check "detect-coding-region: shift-jis"
     (with-temp-buffer
       (insert "\x93\xfa\x93\xfa\x93\xfa\x93\xfa")
       (let ((coding (detect-coding-region (point-min) (point-max))))
-        (Assert coding "shift-jis sample returns a coding system"))))
+        (uicg-assert coding "shift-jis sample returns a coding system"))))
   (uicg-check "detect-coding-region: big5"
     (with-temp-buffer
       (insert "\xb1\x5c\xb1\x5c\xb1\x5c\xb1\x5c")
       (let ((coding (detect-coding-region (point-min) (point-max))))
-        (Assert coding "big5 sample returns a coding system"))))
+        (uicg-assert coding "big5 sample returns a coding system"))))
   (uicg-check "detect-coding-region: iso-8859-1"
     (with-temp-buffer
       (insert "\xbc\xc3\xbc\xc3\xbc\xc3\xbc")
       (let ((coding (detect-coding-region (point-min) (point-max))))
-        (Assert coding "iso-8859-1 sample returns a coding system")))))
+        (uicg-assert coding "iso-8859-1 sample returns a coding system")))))
 
 ;; ------------------------------------------------------------------
 ;; Main

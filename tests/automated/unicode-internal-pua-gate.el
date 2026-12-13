@@ -15,8 +15,10 @@
 ;;
 ;; The idiom follows unicode-internal-buffer-gate.el and
 ;; unicode-internal-coding-gate.el: PASS/FAIL per check, total line,
-;; kill-emacs 1 on failure. PUA-specific checks are SKIP (not FAIL)
-;; under old-Mule.
+;; kill-emacs 1 on failure.  The gate needs nothing but XEmacs itself, so
+;; it runs standalone:
+;;
+;;   xemacs -batch -l tests/automated/unicode-internal-pua-gate.el
 
 (require 'bytecomp)
 
@@ -26,6 +28,17 @@
 
 (defvar uipg-checks 0)
 (defvar uipg-failures 0)
+
+;; The harness evaluates this file twice in one process; start each pass
+;; from zero.
+(setq uipg-checks 0 uipg-failures 0)
+
+(defmacro uipg-assert (assertion &optional message)
+  "Signal an error unless ASSERTION holds.
+MESSAGE describes the failure.  The check macro catches the error and
+grades the check, so the gate needs no harness-provided `Assert'."
+  `(unless ,assertion
+     (error "%s" (or ,message "assertion failed"))))
 
 (defmacro uipg-check (desc &rest body)
   `(progn
@@ -72,7 +85,7 @@
             (with-temp-buffer
               (insert-file-contents temp-file)
               (let ((reloaded (buffer-string)))
-                (Assert (string= pua-str reloaded)
+                (uipg-assert (string= pua-str reloaded)
                         "PUA round-trip: reloaded string matches original"))))
         (when (file-exists-p temp-file)
           (delete-file temp-file))))))
@@ -89,7 +102,7 @@
            (pua-str (string pua-char))
            (encoded (encode-coding-string pua-str 'utf-8))
            (decoded (decode-coding-string encoded 'utf-8)))
-      (Assert (= (char-to-int (aref decoded 0)) #xF8FF)
+      (uipg-assert (= (char-to-int (aref decoded 0)) #xF8FF)
               "PUA U+F8FF preserved through UTF-8 encode/decode")))
 
   ;; UCS-4 should preserve PUA characters
@@ -98,7 +111,7 @@
            (pua-str (string pua-char))
            (encoded (encode-coding-string pua-str 'ucs-4))
            (decoded (decode-coding-string encoded 'ucs-4)))
-      (Assert (= (char-to-int (aref decoded 0)) #xF8FF)
+      (uipg-assert (= (char-to-int (aref decoded 0)) #xF8FF)
               "PUA U+F8FF preserved through UCS-4 encode/decode")))
 
   ;; For legacy encodings (shift-jis, big5), PUA has no mapping.
@@ -110,10 +123,10 @@
            (pua-str (string pua-char))
            (encoded (encode-coding-string pua-str 'shift-jis))
            (decoded (decode-coding-string encoded 'shift-jis)))
-      (Assert (> (length encoded) 0)
+      (uipg-assert (> (length encoded) 0)
               "shift-jis encoding of PUA produces bytes (not empty)")
       (when (> (length decoded) 0)
-        (Assert (= (char-to-int (aref decoded 0)) ?\?)
+        (uipg-assert (= (char-to-int (aref decoded 0)) ?\?)
                 "PUA decodes to '?' replacement in shift-jis"))))
 
   (uipg-check "PUA substituted with '?' in big5 (no PUA mapping)"
@@ -121,10 +134,10 @@
            (pua-str (string pua-char))
            (encoded (encode-coding-string pua-str 'big5))
            (decoded (decode-coding-string encoded 'big5)))
-      (Assert (> (length encoded) 0)
+      (uipg-assert (> (length encoded) 0)
               "big5 encoding of PUA produces bytes (not empty)")
       (when (> (length decoded) 0)
-        (Assert (= (char-to-int (aref decoded 0)) ?\?)
+        (uipg-assert (= (char-to-int (aref decoded 0)) ?\?)
                 "PUA decodes to '?' replacement in big5")))))
 
 ;; ------------------------------------------------------------------
@@ -146,7 +159,7 @@
         (forward-char (length pua-str))
         (backward-char (length pua-str))
         ;; Verify the buffer content is intact
-        (Assert (string= (buffer-string) (concat prefix pua-str suffix))
+        (uipg-assert (string= (buffer-string) (concat prefix pua-str suffix))
                 "PUA buffer content intact after movement")))))
 
 ;; ------------------------------------------------------------------

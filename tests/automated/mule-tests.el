@@ -846,9 +846,7 @@ does not modify the supplied string if it differs from the supplied string."))
 	  (coding-system-for-read 'iso-2022-7))
       (insert-file-contents (locate-data-file "HELLO"))
       (let ((result
-             (sort (remove* "^jit-ucs-charset-" (charsets-in-region (point-min)
-                                                                    (point-max))
-                     :test 'string-match :key 'symbol-name)
+             (sort (charsets-in-region (point-min) (point-max))
                    #'string<)))
         ;; The reverse mapping from ichar to charset is precedence-array
         ;; driven.  The extra windows-* codepage charsets are a consequence
@@ -874,17 +872,12 @@ does not modify the supplied string if it differs from the supplied string."))
                                     :test 'equal))
                   "extra charsets are windows codepages/glyph-lists")))
       (let ((result-str
-             (sort (remove* "^jit-ucs-charset-" (charsets-in-string
-                                                 (buffer-substring (point-min)
-                                                                   (point-max)))
-                            :test 'string-match :key 'symbol-name)
+             (sort (charsets-in-string (buffer-substring (point-min)
+                                                         (point-max)))
                    #'string<)))
         (Assert (equal result-str
-                       (sort (remove* "^jit-ucs-charset-"
-                                      (charsets-in-region (point-min)
-                                                          (point-max))
-                                      :test 'string-match :key 'symbol-name)
-                            #'string<))))
+                       (sort (charsets-in-region (point-min) (point-max))
+                             #'string<))))
 
 
   ;;---------------------------------------------------------------

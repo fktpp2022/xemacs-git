@@ -14,8 +14,9 @@
 ;;
 ;; Prints PASS/FAIL per check plus a total.  Any failed check makes the
 ;; harness signal, which ctest grades through FAIL_REGULAR_EXPRESSION
-;; "FAIL:|aborted".  unicode-internal-only checks SKIP (not FAIL) under
-;; old-Mule, where the split charsets are still the supported shape.
+;; "FAIL:|aborted".  The old-Mule build is gone (#217), so every check
+;; here is unconditional: there is no configuration in which this file
+;; skips.
 
 (require 'bytecomp)
 

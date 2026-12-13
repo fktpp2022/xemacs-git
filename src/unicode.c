@@ -1286,22 +1286,12 @@ unicode_to_one_charset_codepoint (int code, Lisp_Object charset,
    characters that match the Unicode codepoint.  If PREDICATE is non-NULL,
    only charsets that pass the predicate will be considered.
 
-   Under old-Mule, if a charset codepoint cannot be found and
-   jit-ucs-charset-0 is in the precedence list, create a "just-in-time"
-   (JIT) character in one of the JIT charsets (named `jit-ucs-charset-*')
-   and return it.  If necessary, create a new JIT charset to hold the
-   character.  This is done so that unfamiliar Unicode codepoints in
-   external files can be correctly displayed in a buffer and written out
-   again to a file, rather than displaying a '~' or the like and
-   corrupting the external file by writing out a replacement character.
-
-   The JIT creation mechanism happens only when jit-ucs-charset-0 is
-   present so that conversion involving user-supplied precedence lists
-   correctly fails.  The presence of jit-ucs-charset-0 is a signal that a
-   character can be created in this or another JIT charset, and it is
-   normally only present in global or buffer-local precedence lists.  We
-   create jit-ucs-charset-0 during initialization to ensure that it is
-   always present even before the first JIT character has been created.
+   A codepoint no charset in the list covers is left to the caller: the
+   internal representation holds it as its Unicode codepoint, so no
+   "just-in-time" charset is created for it (the retired old-Mule
+   representation needed one, to display unfamiliar codepoints and write
+   them back out unchanged).  The private-codepoint fallback below is the
+   only substitution made here.
  */
 
 void
@@ -3124,7 +3114,7 @@ encode_unicode_to_dynarr (int code, struct coding_stream *str,
 	     codepoint has no official UTF-32/UCS-4 representation, so report
 	     it as unencodable and write the replacement character, matching
 	     the UTF-16 branch above (a value is already -1 or a valid
-	     official codepoint, so this is a no-op there.  */
+	     official codepoint, so this is a no-op there).  */
 	  handle_encoding_error_before_output (str, src, dst, 1,
 					       CODING_UNENCODABLE);
 	  err = -1;
