@@ -82,11 +82,14 @@
     (delete-file file)))
 
 ;; 4. .elc loads never trigger the scan: a byte-compiled file carrying
-;;    the cookie stays fully dynamic.
+;;    the cookie stays fully dynamic.  The fixture carries the current
+;;    format version, so the reader accepts it (spec #208: older
+;;    versions are refused).
+(require 'bytecomp)
 (let ((file (lexbind-loader-test-write-fixture
 	     "lexbind-loader-cookie.elc"
 	     (concat ";ELC"
-		     (string 20)
+		     (string byte-compile-format-version)
 		     "\0\0\0\n"
 		     lexbind-loader-test-fixture-header
 		     "(lexbind-loader-test-body)\n"))))

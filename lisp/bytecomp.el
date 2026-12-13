@@ -12,6 +12,12 @@
 
 (defconst byte-compile-version "2.29 XEmacs (P2 closure conversion); 2026-11-22.")
 
+;; 22 is the unicode-internal format (spec #208); the reader in lread.c
+;; refuses every older version, so a bump must move both.  The ";ELC"
+;; header byte the writer emits; discoverable so tests can build a
+;; fixture .elc the reader accepts.
+(defconst byte-compile-format-version 22)
+
 ;; This file is part of XEmacs.
 
 ;; XEmacs is free software: you can redistribute it and/or modify it
@@ -2278,7 +2284,7 @@ docstrings code.")
     ;; version instead of misrendering them.
     (insert
      ";ELC"
-     22
+     byte-compile-format-version
      "\000\000\000\n")
     (insert (format ";;;###coding system: %s\n"
                     (coding-system-name buffer-file-coding-system)))

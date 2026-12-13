@@ -168,15 +168,17 @@
 (Assert (equal (string-join nil "-") "")
         "no strings join to the empty string")
 
-;;; The two specifier tags
+;;; The specifier tag
 
+;; There is one tag: the just-in-time charsets that used to have a tag of
+;; their own are gone with the old-Mule representation (#217), and the
+;; whole-repertoire request lowers into the codepoint override map.
 (Assert (valid-specifier-tag-p 'cnfonts-dimension-2)
         "the dimension-2 tag is registered")
-(Assert (valid-specifier-tag-p 'cnfonts-jit-charset)
-        "the JIT-charset tag is registered")
-(Assert (and (memq 'cnfonts-dimension-2 (specifier-tag-list))
-             (memq 'cnfonts-jit-charset (specifier-tag-list)))
-        "both tags are in the tag list, so set-face-font accepts them")
+(Assert (memq 'cnfonts-dimension-2 (specifier-tag-list))
+        "the tag is in the tag list, so set-face-font accepts it")
+(Assert (not (valid-specifier-tag-p 'cnfonts-jit-charset))
+        "the retired JIT-charset tag is gone")
 
 (defun cnfonts-xemacs-tests--tag-matches-p (tag charset)
   "Return non-nil when TAG's charset predicate accepts CHARSET."
@@ -191,17 +193,6 @@
 (Assert (not (cnfonts-xemacs-tests--tag-matches-p
               'cnfonts-dimension-2 'katakana-jisx0201))
         "the dimension-2 tag rejects a dimension-1 script")
-
-(when (find-charset 'jit-ucs-charset-0)
-  (Assert (not (cnfonts-xemacs-tests--tag-matches-p
-                'cnfonts-dimension-2 'jit-ucs-charset-0))
-          "the dimension-2 tag rejects the JIT charset")
-  (Assert (cnfonts-xemacs-tests--tag-matches-p
-           'cnfonts-jit-charset 'jit-ucs-charset-0)
-          "the JIT tag matches the JIT charset")
-  (Assert (not (cnfonts-xemacs-tests--tag-matches-p
-                'cnfonts-jit-charset 'chinese-gb2312))
-          "the JIT tag rejects an ordinary Chinese charset"))
 
 ;;; The sink half
 
@@ -238,18 +229,24 @@
          "a script lowers onto the dimension-2 tag"))
 
 (cnfonts-xemacs-tests--with-sink
- (set-fontset-font "fontset-default" nil (make-font :family "EXTB"))
- (Assert (equal (cnfonts-xemacs-tests--spec '(cnfonts-jit-charset))
-                '((cnfonts-jit-charset) . "EXTB-device"))
-         "the nil charset lowers onto the JIT-charset tag"))
+ (let ((xft-font-overrides nil))
+   (set-fontset-font "fontset-default" nil (make-font :family "EXTB"))
+   (Assert (equal (cdr (assoc cnfonts-xemacs-extb-range xft-font-overrides))
+                  '("EXTB" . nil))
+           "the nil charset lowers into the Ext-B block override")
+   (Assert (null (cnfonts-xemacs-tests--specs))
+           "the nil charset adds no face specification")))
 
 (cnfonts-xemacs-tests--with-sink
- (set-fontset-font "fontset-default" 'han (make-font :family "CJK"))
- (set-fontset-font "fontset-default" nil (make-font :family "EXTB") nil 'prepend)
- (Assert (equal (cnfonts-xemacs-tests--specs)
-                '(((cnfonts-jit-charset) . "EXTB-device")
-                  ((cnfonts-dimension-2) . "CJK-device")))
-         "prepend puts the JIT bucket ahead of the dimension-2 entry"))
+ (let ((xft-font-overrides nil))
+   (set-fontset-font "fontset-default" 'han (make-font :family "CJK"))
+   (set-fontset-font "fontset-default" nil (make-font :family "EXTB") nil 'prepend)
+   (Assert (equal (cnfonts-xemacs-tests--specs)
+                  '((cnfonts-dimension-2) . "CJK-device"))
+           "the Ext-B request leaves the dimension-2 entry alone")
+   (Assert (equal (cdr (assoc cnfonts-xemacs-extb-range xft-font-overrides))
+                  '("EXTB" . nil))
+           "the Ext-B request lands in the override map")))
 
 (cnfonts-xemacs-tests--with-sink
  (set-fontset-font "fontset-default" 'han (make-font :family "CJK"))

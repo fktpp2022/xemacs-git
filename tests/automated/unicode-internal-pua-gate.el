@@ -33,12 +33,14 @@
 ;; from zero.
 (setq uipg-checks 0 uipg-failures 0)
 
-(defmacro uipg-assert (assertion &optional message)
+(defmacro uipg-assert (assertion &optional message &rest args)
   "Signal an error unless ASSERTION holds.
-MESSAGE describes the failure.  The check macro catches the error and
-grades the check, so the gate needs no harness-provided `Assert'."
+MESSAGE describes the failure and ARGS format it.  The check macro
+catches the error and grades the check, so the gate needs no
+harness-provided `Assert'."
   `(unless ,assertion
-     (error "%s" (or ,message "assertion failed"))))
+     (error "%s" (if ,args (format ,message ,@args)
+                   (or ,message "assertion failed")))))
 
 (defmacro uipg-check (desc &rest body)
   `(progn

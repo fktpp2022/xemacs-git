@@ -33,12 +33,14 @@
         (incf uicg-failures)
         (princ (format "FAIL: %s -- %S\n" ,desc (car e)))))))
 
-(defmacro uicg-assert (assertion &optional message)
+(defmacro uicg-assert (assertion &optional message &rest args)
   "Signal an error unless ASSERTION holds.
-MESSAGE describes the failure.  The check macro catches the error and
-grades the check, so the gate needs no harness-provided `Assert'."
+MESSAGE describes the failure and ARGS format it.  The check macro
+catches the error and grades the check, so the gate needs no
+harness-provided `Assert'."
   `(unless ,assertion
-     (error "%s" (or ,message "assertion failed"))))
+     (error "%s" (if ,args (format ,message ,@args)
+                   (or ,message "assertion failed")))))
 
 ;; ------------------------------------------------------------------
 ;; Shift-JIS and Big5 encode/decode identity through ICU bridge
