@@ -190,8 +190,8 @@ struct textual_run
    textual runs of a particular charset.  Also convert the characters as
    necessary into the format needed by XDrawImageString(),
    XDrawImageString16(), et al.  This means converting to one or two byte
-   format, possibly tweaking the high bits, and possibly running a CCL
-   program.  You must pre-allocate the space used and pass in a pointer,
+   format, possibly tweaking the high bits.  You must pre-allocate the
+   space used and pass in a pointer,
    TEXT_STORAGE, and the ALLOCATE_RUNS_TEXT () macro is provided to do this
    using stack space. Some of the window-system-specific implementations take
    advantage of this step to do coding sytem translation, and the specific
@@ -566,12 +566,10 @@ separate_textual_runs_xft_mule (struct buffer *buf,
 	  runs_so_far++;
 	}
 
-      /* ponytail: one internal character encodes to exactly one UTF-32
-	 codepoint in this build, because composite characters
-	 (ENABLE_COMPOSITE_CHARS) are compiled out.  If they are ever
-	 enabled, one character can expand into several codepoints and this
-	 fixed step would desynchronize the run lengths; count them from
-	 composite_char_string() instead. */
+      /* Composite characters are disabled permanently (ADR 0006), so one
+	 internal character encodes to exactly one UTF-32 codepoint in
+	 this build and the fixed step below cannot desynchronize the run
+	 lengths. */
       text_storage += sizeof (FcChar32);
       INC_IBYTEPTR (str);
     }
@@ -591,13 +589,11 @@ separate_textual_runs_xft_mule (struct buffer *buf,
 /*
   This is the most complex function of this group, due to the various
   indexing schemes used by different fonts.  For our purposes, they
-  fall into three classes.  Some fonts are indexed compatibly with ISO
+  fall into two classes.  Some fonts are indexed compatibly with ISO
   2022; those fonts just use the Mule internal representation directly
   (typically the high bit must be reset; this is determined by the `graphic'
   flag).  Some fonts are indexed by Unicode, specifically by UCS-2.  These
-  are all translated using `ichar_to_unicode'.  Finally some fonts have
-  irregular indexes, and must be translated ad hoc.  In XEmacs ad hoc
-  translations are accomplished with CCL programs. */
+  are all translated using `ichar_to_unicode'. */
 static Elemcount
 separate_textual_runs_mule (struct buffer *buf,
                             Extbyte *text_storage,
@@ -605,11 +601,10 @@ separate_textual_runs_mule (struct buffer *buf,
 			    const Ibyte *str, Bytecount len,
 			    struct face_cachel *cachel)
 {
-  Lisp_Object prev_charset = Qunbound, ccl_prog;
+  Lisp_Object prev_charset = Qunbound;
   int runs_so_far = 0;
   const Ibyte *end = str + len;
-  int dimension = 1, need_ccl_conversion = 0;
-  struct ccl_program char_converter;
+  int dimension = 1;
 
   int translate_to_ucs_2 = 0;
 
@@ -658,11 +653,7 @@ separate_textual_runs_mule (struct buffer *buf,
 
 	  /* Compute metadata for current run.
 	     First, classify font.
-	     If the font is indexed by UCS-2, set `translate_to_ucs_2'.
-	     Else if the charset has a CCL program, set `need_ccl_conversion'.
-	     These flags are almost mutually exclusive, but we're sloppy
-	     about resetting "shadowed" flags.  So the flags must be checked
-	     in the proper order in computing byte1 and byte2, below. */
+	     If the font is indexed by UCS-2, set `translate_to_ucs_2'. */
 
 	  offs = FACE_CACHEL_OFFSET_ENSURE (cachel, charset);
 
@@ -675,20 +666,7 @@ separate_textual_runs_mule (struct buffer *buf,
 	    {
               dimension = XCHARSET_DIMENSION (charset);
 
-	      /* Check for CCL charset.
-		 If setup_ccl_program fails, we'll get a garbaged display.
-		 This should never happen, and even if it does, it should
-		 be harmless (unless the X server has buggy handling of
-		 characters undefined in the font).  It may be marginally
-		 more useful to users and debuggers than substituting a
-		 fixed replacement character. */
-	      ccl_prog = XCHARSET_CCL_PROGRAM (charset);
-	      if ((!NILP (ccl_prog))
-		  && (setup_ccl_program (&char_converter, ccl_prog) >= 0))
-		{
-		  need_ccl_conversion = 1;
-		}
-	      /* Else, the charset must have an ISO 2022-compatible font index.
+	      /* The charset must have an ISO 2022-compatible font index.
 	       */
 	    }
 
@@ -712,17 +690,6 @@ separate_textual_runs_mule (struct buffer *buf,
 
 	  byte1 = ucs >> 8;
 	  byte2 = ucs & 0xFF;
-	}
-      else if (need_ccl_conversion)
-	{
-	  internal_to_external_charset_codepoint (charset, byte1, byte2,
-						  &byte1, &byte2, 1);
-	  char_converter.reg[0] = XCHARSET_ID (charset);
-	  char_converter.reg[1] = byte1;
-	  char_converter.reg[2] = byte2;
-	  ccl_driver (&char_converter, 0, buf, 0, 0, 0, CCL_MODE_ENCODING);
-	  byte1 = char_converter.reg[1];
-	  byte2 = char_converter.reg[2];
 	}
       else if (EQ (charset, Vcharset_ascii) && byte2 != CANT_DISPLAY_CHAR)
 	{

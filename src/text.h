@@ -158,14 +158,7 @@ enum converr
    substitute the following character instead.  Value should be an Ichar.
    Use Unicode replacement char in Unicode-internal world, else JISX0208
    GETA MARK. */
-#ifdef UNICODE_INTERNAL
 #define CANT_CONVERT_CHAR_WHEN_DECODING UNICODE_REPLACEMENT_CHAR
-#else
-#define CANT_CONVERT_CHAR_WHEN_DECODING					\
-  charset_codepoint_to_ichar (Vcharset_japanese_jisx0208, 34, 46,	\
-			      /* Shouldn't matter, we're old-Mule */	\
-			      CONVERR_SUCCEED)
-#endif
 /* When unable to display a character in a buffer, substitute the following
    character instead.  #### Possibly we should use some sort of box, e.g.
    the full-height open rectangular box often used for this. */
@@ -343,12 +336,7 @@ unicode_error_octet_code_p (int code)
 
    NOTE: Ideally, the specifics of the particular encoding should be
    *completely* encapsulated in a small number of files -- currently,
-   text.h, text.c and charset.h. (Indicated by conditionalization on
-   UNICODE_INTERNAL.) In practice, we need to conditionalize elsewhere
-   due to the fact that old-Mule characters explicitly encode a national
-   charset in their representation (and hence encode the same logical
-   character multiple ways, especially the different accented Latin
-   characters), while Unicode/UTF-8 doesn't do this.  But none of this
+   text.h, text.c and charset.h.  But none of this
    code assumes (or should assume) anything specific about the encoding
    used, more than above; e.g. if we wanted to switch the ranges of our
    UTF-8-like encoding to use 80-BF for the first bytes and C0-FF for
@@ -375,11 +363,7 @@ unicode_error_octet_code_p (int code)
 
 /* Does BYTE represent the first byte of a character? */
 
-#ifdef UNICODE_INTERNAL
 #define ibyte_first_byte_p_2(byte) (((byte) & 0xC0) != 0x80)
-#else
-#define ibyte_first_byte_p_2(byte) ((byte) < 0xA0)
-#endif /* UNICODE_INTERNAL */
 
 #ifdef ERROR_CHECK_TEXT
 
@@ -407,11 +391,7 @@ ibyte_first_byte_p_1 (int byte, const char *file, int line)
    such a byte is called a "lead byte" and the remaining bytes the "fill
    bytes".) */
 
-# ifdef UNICODE_INTERNAL
 # define ibyte_lead_byte_p_2(byte) ((byte) >= 0xC0)
-# else
-# define ibyte_lead_byte_p_2(byte) byte_c1_p (byte)
-# endif /* UNICODE_INTERNAL */
 
 # ifdef ERROR_CHECK_TEXT
 
@@ -438,11 +418,7 @@ ibyte_lead_byte_p_1 (int byte, const char *file, int line)
 /* Table of number of bytes in the string representation of a character
    indexed by the first byte of that representation.
 */
-#ifdef UNICODE_INTERNAL
 extern MODULE_API const Bytecount rep_bytes_by_first_byte[256];
-#else
-extern MODULE_API const Bytecount rep_bytes_by_first_byte[0xA0];
-#endif
 
 /* Number of bytes in the string representation of a character. */
 
@@ -453,12 +429,8 @@ Bytecount
 rep_bytes_by_first_byte_1 (int fb, const char *file, int line)
 )
 {
-#ifdef UNICODE_INTERNAL
   assert_at_line ((fb >= 0 && fb < 0x80) ||
 		  (fb >= 0xC0 && fb <= 0xFD), file, line);
-#else
-  assert_at_line (fb >= 0 && fb < 0xA0, file, line);
-#endif
   return rep_bytes_by_first_byte[fb];
 }
 
@@ -482,30 +454,16 @@ rep_bytes_by_first_byte_1 (int fb, const char *file, int line)
  any format.
  */
 
-#ifdef UNICODE_INTERNAL
 #define MAX_ICHAR_LEN 6
 /* Exclusive upper bound on char codes. */
 #define CHAR_CODE_LIMIT 0x40000000
-#else
-#define MAX_ICHAR_LEN 4
-#define CHAR_CODE_LIMIT 0x200000
-#endif
 
-#ifdef UNICODE_INTERNAL
 #define FIRST_TRAILING_BYTE 0x80
 #define LAST_TRAILING_BYTE 0xBF
-#else
-#define FIRST_TRAILING_BYTE 0xA0
-#define LAST_TRAILING_BYTE 0xFF
-#endif
 
-#ifdef UNICODE_INTERNAL
 MODULE_API INT_32_BIT unicode_internal_handle_bad_ichar_to_unicode (Ichar,
                                                                     enum
                                                                     converr);
-#else
-MODULE_API Boolint old_mule_non_ascii_valid_ichar_p (EMACS_INT ch);
-#endif
 
 /* Return whether the given EMACS_INT can be made into a valid Ichar. */
 DECLARE_INLINE_HEADER (
@@ -513,12 +471,8 @@ Boolint
 valid_ichar_p (EMACS_INT ch)
 )
 {
-#ifdef UNICODE_INTERNAL
   return ch < CHAR_CODE_LIMIT &&
     valid_unicode_codepoint_p ((EMACS_INT) ch, UNICODE_ALLOW_PRIVATE);
-#else
-  return (! (ch & ~0xFF)) || old_mule_non_ascii_valid_ichar_p (ch);
-#endif /* UNICODE_INTERNAL */
 }
 
 
@@ -540,143 +494,6 @@ do							\
 } while (0)
 
 
-#ifndef UNICODE_INTERNAL
-
-/************************************************************************/
-/*              Definition of charset ID's and lead bytes               */
-/************************************************************************/
-
-/* The following three are used elsewhere in this file and are generally
-   "special".  All other predefined charset ID's are defined and accessed
-   only in mule-charset.c.  CHARSET_ID_ASCII is not used to represent text
-   in a buffer.  CHARSET_ID_LATIN_ISO8859_1 *MUST* be equal to 0x81; or
-   more correctly, CHARSET_ID_LATIN_ISO8859_1 - FIELD2_TO_CHARSET_ID *MUST*
-   equal 1.  Be very careful if you are considering changing the value of
-   any of these three; but the other values in mule-charset.c can be
-   changed without problem as long as they are distinct and within the
-   range 0x80 - 0x9D. */
-
-#define CHARSET_ID_ASCII           0x7F /* Not used except in arrays
-					   indexed by charset ID */
-#define CHARSET_ID_CONTROL_1       0x80
-#define CHARSET_ID_LATIN_ISO8859_1 0x81 /* 0x81 Right half of ISO 8859-1 */
-
-/* WARNING!!!  If you change any of the following official ID boundaries,
-   *you MUST* change rep_bytes_by_first_byte[] in text.c
-   *correspondingly. */
-#define MIN_OFFICIAL_DIM1_CHARSET_ID    0x82
-#define MAX_OFFICIAL_DIM1_CHARSET_ID    0x8C
-  /* With ENABLE_COMPOSITE_CHARS, this is a dimension-2 set of composite
-     characters.  Otherwise it's a dimension-1 set of "fake" characters
-     used to represent the GNU Emacs compositing sequences ESC 0 - ESC 4 in
-     a buffer. */
-#define CHARSET_ID_COMPOSITE            0x8D
-#define MIN_OFFICIAL_DIM2_CHARSET_ID    0x8E
-#define MAX_OFFICIAL_DIM2_CHARSET_ID    0x9D
-
-/** The following are for 1- and 2-byte characters in a private charset. **/
-
-#define LEAD_BYTE_PRIVATE_1	0x9E	/* 1-byte char-set */
-#define LEAD_BYTE_PRIVATE_2	0x9F	/* 2-byte char-set */
-
-/* We can have up to 96 encodable private charsets of dimension 1 and 96 of
-   dimension 2, currently */
-#define MIN_PRIVATE_DIM1_CHARSET_ID	0xA0
-#define MAX_PRIVATE_DIM1_CHARSET_ID	0xFF
-#define MIN_PRIVATE_DIM2_CHARSET_ID	0x100
-#define MAX_PRIVATE_DIM2_CHARSET_ID	0x15F
-
-#define MIN_PRIVATE_CHARSET_ID	MIN_PRIVATE_DIM1_CHARSET_ID
-#define MAX_PRIVATE_CHARSET_ID	MAX_PRIVATE_DIM2_CHARSET_ID
-
-#define MIN_ENCODABLE_CHARSET_ID	CHARSET_ID_ASCII
-#define MAX_ENCODABLE_CHARSET_ID	MAX_PRIVATE_CHARSET_ID
-#define NUM_ENCODABLE_CHARSET_IDS \
- (MAX_ENCODABLE_CHARSET_ID - MIN_ENCODABLE_CHARSET_ID + 1)
-
-/************************************************************************/
-/*                Old-Mule-internal character manipulation              */
-/************************************************************************/
-
-/* The bit fields of character are divided into 3 parts:
-   FIELD1(7bits):FIELD2(7bits):FIELD3(7bits) */
-
-/* Macros to access each field of a character code of C.  */
-
-#define ichar_field1(c) (((c) >> 14) & 0x7F)
-#define ichar_field2(c) (((c) >> 7) & 0x7F)
-#define ichar_field3(c)  ((c) & 0x7F)
-
-/* Field 1, if non-zero, usually holds a charset ID for a dimension-2
-   charset.  Field 2, if non-zero, usually holds a charset ID for a
-   dimension-1 charset. */
-
-/* Converting between field values and charset ID's.  */
-
-#define FIELD2_TO_CHARSET_ID  0x80
-#define FIELD1_TO_OFFICIAL_CHARSET_ID  0x80
-#define FIELD1_TO_PRIVATE_CHARSET_ID  0xE0
-
-#define MIN_ICHAR_FIELD2_OFFICIAL 1
-#define MIN_ICHAR_FIELD1_OFFICIAL 1
-
-#define MAX_ICHAR_FIELD2_OFFICIAL 0x1F /* properly 0x1D, but be safe */
-#define MAX_ICHAR_FIELD1_OFFICIAL 0x1F /* properly 0x1D, but be safe */
-
-#define MIN_ICHAR_FIELD2_PRIVATE 0x20
-#define MIN_ICHAR_FIELD1_PRIVATE 0x20
-
-#define MAX_ICHAR_FIELD2_PRIVATE 0x7F
-#define MAX_ICHAR_FIELD1_PRIVATE 0x7F
-
-/* Min/max values of all types (official/private dim 1/2) of character.
-
-  Ordered in character space so that
-
-  official-1 < private-1 < official-2 < private-2 */
-
-#define MIN_CHAR_OFFICIAL_DIM1     (MIN_ICHAR_FIELD2_OFFICIAL <<  7)
-#define MIN_CHAR_PRIVATE_DIM1      (MIN_ICHAR_FIELD2_PRIVATE  <<  7)
-#define MIN_CHAR_OFFICIAL_DIM2     (MIN_ICHAR_FIELD1_OFFICIAL << 14)
-#define MIN_CHAR_PRIVATE_DIM2      (MIN_ICHAR_FIELD1_PRIVATE  << 14)
-
-#define MAX_CHAR_OFFICIAL_DIM1     ((MAX_ICHAR_FIELD2_OFFICIAL << 7) | 0x7F)
-#define MAX_CHAR_PRIVATE_DIM1      ((MAX_ICHAR_FIELD2_PRIVATE  << 7) | 0x7F)
-#define MAX_CHAR_OFFICIAL_DIM2     ((MAX_ICHAR_FIELD1_OFFICIAL << 14) | 0x3FFF)
-#define MAX_CHAR_PRIVATE_DIM2      ((MAX_ICHAR_FIELD1_PRIVATE  << 14) | 0x3FFF)
-
-
-#define byte_id_to_official_charset_id(x) (x)
-#define byte_id_to_private_charset_id(x, dim) ((dim) == 2 ? (x) + 0x60 : (x))
-
-#define official_charset_id_to_byte_id(x) ((Ibyte) (x))
-#define private_charset_id_to_byte_id(x, dim) \
-  ((Ibyte) ((dim) == 2 ? (x) - 0x60 : (x)))
-
-/* Charset ID of a character. */
-
-DECLARE_INLINE_HEADER (
-int
-old_mule_ichar_charset_id (Ichar c)
-)
-{
-  ASSERT_VALID_ICHAR (c);
-  if (ichar_ascii_p (c))
-    return CHARSET_ID_ASCII;
-  else if (c < 0xA0)
-    return CHARSET_ID_CONTROL_1;
-  else if (c <= MAX_CHAR_PRIVATE_DIM1)
-    return ichar_field2 (c) + FIELD2_TO_CHARSET_ID;
-  else if (c <= MAX_CHAR_OFFICIAL_DIM2)
-    return ichar_field1 (c) + FIELD1_TO_OFFICIAL_CHARSET_ID;
-  else
-    {
-      text_checking_assert (c <= MAX_CHAR_PRIVATE_DIM2);
-      return ichar_field1 (c) + FIELD1_TO_PRIVATE_CHARSET_ID;
-    }
-}
-
-#endif /* !defined (UNICODE_INTERNAL) */
 
 /************************************************************************/
 /*                         Other char functions                         */
@@ -692,7 +509,6 @@ ichar_len (Ichar c)
   ASSERT_VALID_ICHAR (c);
   if (ichar_ascii_p (c))
     return 1;
-#ifdef UNICODE_INTERNAL
   else if (c <= 0x7FF)
     return 2;
   else if (c <= 0xFFFF)
@@ -703,21 +519,9 @@ ichar_len (Ichar c)
     return 5;
   else
     return 6;
-#else /* not UNICODE_INTERNAL */
-  else if (c <= MAX_CHAR_OFFICIAL_DIM1)
-    return 2;
-  else if (c <= MAX_CHAR_OFFICIAL_DIM2)
-    return 3; /* dimension-2 official or dimension-1 private */
-  else
-    {
-      text_checking_assert (c <= MAX_CHAR_PRIVATE_DIM2);
-      return 4;
-    }
-#endif /* UNICODE_INTERNAL */
 }
 
 int unicode_char_columns (int code);
-int old_mule_ichar_columns (Ichar c);
 
 /* Number of columns of C, in a TTY representation */
 DECLARE_INLINE_HEADER (
@@ -726,11 +530,7 @@ ichar_columns (Ichar c)
 )
 {
   ASSERT_VALID_ICHAR (c);
-#if   defined (UNICODE_INTERNAL)
   return unicode_char_columns ((int) c);
-#else
-  return old_mule_ichar_columns (c);
-#endif
 }
 
 /* C should be a binary character in the range 0 - 255; convert
@@ -749,7 +549,6 @@ void
 DECODE_ADD_BINARY_CHAR (Ibyte c, Ibyte_dynarr *dst)
 )
 {
-#if   defined (UNICODE_INTERNAL)
   if (byte_ascii_p (c))
     Dynarr_add (dst, c);
   else if (c <= 0xBF)
@@ -762,20 +561,6 @@ DECODE_ADD_BINARY_CHAR (Ibyte c, Ibyte_dynarr *dst)
       Dynarr_add (dst, 0xC3);
       Dynarr_add (dst, c - 0x40);
     }
-#else /* old Mule */
-  if (byte_ascii_p (c))
-    Dynarr_add (dst, c);
-  else if (byte_c1_p (c))
-    {
-      Dynarr_add (dst, CHARSET_ID_CONTROL_1);
-      Dynarr_add (dst, c + 0x20);
-    }
-  else
-    {
-      Dynarr_add (dst, CHARSET_ID_LATIN_ISO8859_1);
-      Dynarr_add (dst, c);
-    }
-#endif /* (not) defined (UNICODE_INTERNAL) */
 }
 
 Ichar round_up_to_valid_ichar (int charpos);
@@ -786,11 +571,6 @@ Ichar round_down_to_valid_ichar (int charpos);
 /************************************************************************/
 
 typedef int (*charset_pred) (Lisp_Object);
-
-int old_mule_ichar_to_unicode (Ichar chr, enum converr fail);
-Ichar old_mule_unicode_to_ichar (int code, Lisp_Object precedence_array,
-				 charset_pred predicate, enum converr fail);
-int old_mule_charset_encodable (Lisp_Object charset);
 
 /* Convert an Ichar to a Unicode codepoint.
    Return value will be -1 if cannot convert. */
@@ -807,7 +587,6 @@ ichar_to_unicode (Ichar chr, enum converr fail)
       return (int) chr;
     }
 
-#ifdef UNICODE_INTERNAL
   if (fail == CONVERR_USE_PRIVATE)
     {
       return (int) chr;
@@ -819,9 +598,6 @@ ichar_to_unicode (Ichar chr, enum converr fail)
     }
 
   return unicode_internal_handle_bad_ichar_to_unicode (chr, fail);
-#else
-  return old_mule_ichar_to_unicode (chr, fail);
-#endif
 }
 
 /* Convert a Unicode codepoint to an Ichar.  Return value will be (Ichar) -1
@@ -830,18 +606,14 @@ ichar_to_unicode (Ichar chr, enum converr fail)
 DECLARE_INLINE_HEADER (
 Ichar
 filtered_unicode_to_ichar (int code,
-			   Lisp_Object USED_IF_OLD_MULE (precedence_array),
-			   charset_pred USED_IF_OLD_MULE (predicate),
-			   enum converr USED_IF_OLD_MULE (fail))
+			   Lisp_Object UNUSED (precedence_array),
+			   charset_pred UNUSED (predicate),
+			   enum converr UNUSED (fail))
 )
 {
   ASSERT_VALID_UNICODE_CODEPOINT (code);
 
-#ifdef UNICODE_INTERNAL
   return (Ichar) code;
-#else
-  return old_mule_unicode_to_ichar (code, precedence_array, predicate, fail);
-#endif
 }
 
 DECLARE_INLINE_HEADER (

@@ -196,7 +196,7 @@ glyphs_objs=glyphs-eimage.o glyphs-shared.o
 gpm_objs=gpmevent.o
 #endif
 
-mule_objs=mule-ccl.o mule-charset.o mule-coding.o
+mule_objs=mule-charset.o mule-coding.o
 
 #ifdef HAVE_WNN
 mule_wnn_objs=mule-wnnfns.o

@@ -80,7 +80,6 @@ set(SRC_CORE_SOURCES
 )
 
 set(SRC_MULE_SOURCES
-  mule-ccl.c
   mule-charset.c
   mule-coding.c
   icu-detect-helper.c
@@ -514,7 +513,6 @@ set(SRC_HEADERS
   marker.h
   md5.h
   minibuf.h
-  mule-ccl.h
   mule-charset.h
   mule-coding.h
   mule-wnnfns.h

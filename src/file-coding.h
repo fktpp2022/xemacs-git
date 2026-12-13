@@ -277,7 +277,6 @@ enum coding_system_variant
   mswindows_multibyte_to_unicode_coding_system,
   mswindows_multibyte_coding_system,
   iso2022_coding_system,
-  ccl_coding_system,
   shift_jis_coding_system,
   big5_coding_system,
   unicode_coding_system,
@@ -1224,7 +1223,6 @@ DECLARE_CODING_SYSTEM_TYPE (internal);
 
 DECLARE_CODING_SYSTEM_TYPE (multibyte);
 DECLARE_CODING_SYSTEM_TYPE (iso2022);
-DECLARE_CODING_SYSTEM_TYPE (ccl);
 DECLARE_CODING_SYSTEM_TYPE (shift_jis);
 DECLARE_CODING_SYSTEM_TYPE (big5);
 

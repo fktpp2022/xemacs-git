@@ -1124,9 +1124,9 @@ x_keysym_to_character (KeySym keysym)
                          CONVERR_SUCCEED));
 
 /* These are supported by x-init.el/compose.el, but only for combined
-   characters that have existing Unicode code points.  Once we support
-   composed characters (once ENABLE_COMPOSITE_CHARS works), this should be
-   generalized.
+   characters that have existing Unicode code points.  Composite
+   characters are disabled permanently (ADR 0006), so this mapping is
+   not generalized further.
 
 0xfe50   U0300   f   # dead_grave
 0xfe51   U0301   f   # dead_acute

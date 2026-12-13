@@ -31,7 +31,6 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 #include "device.h"
 #include "faces.h"
 #include "lstream.h"
-#include "mule-ccl.h"
 #include "fontcolor.h"
 #include "specifier.h"
 
@@ -60,13 +59,8 @@ Lisp_Object Vcharset_korean_ksc5601;
 Lisp_Object Vcharset_japanese_jisx0212;
 Lisp_Object Vcharset_chinese_cns11643_1;
 Lisp_Object Vcharset_chinese_cns11643_2;
-#ifdef UNICODE_INTERNAL
 Lisp_Object Vcharset_chinese_big5;
 Lisp_Object Vcharset_japanese_shift_jis;
-#else
-Lisp_Object Vcharset_chinese_big5_1;
-Lisp_Object Vcharset_chinese_big5_2;
-#endif /* UNICODE_INTERNAL */
 Lisp_Object Vcharset_composite;
 
 Lisp_Object Qregister_charset_tags;
@@ -147,11 +141,6 @@ struct charset_lookup *chlook;
 static const struct memory_description charset_lookup_description_1[] = {
   { XD_LISP_OBJECT_ARRAY,
     offsetof (struct charset_lookup, charset_by_attributes), 4*128*2 },
-#ifndef UNICODE_INTERNAL
-  { XD_LISP_OBJECT_ARRAY,
-    offsetof (struct charset_lookup, charset_by_encodable_id),
-    NUM_ENCODABLE_CHARSET_IDS },
-#endif /* not UNICODE_INTERNAL */
   { XD_END }
 };
 
@@ -197,13 +186,8 @@ Lisp_Object
   Qjapanese_jisx0212,
   Qchinese_cns11643_1,
   Qchinese_cns11643_2,
-#ifdef UNICODE_INTERNAL
   Qchinese_big5,
   Qjapanese_shift_jis,
-#else
-  Qchinese_big5_1,
-  Qchinese_big5_2,
-#endif /* UNICODE_INTERNAL */
   Qchinese_sisheng,
   Qcomposite;
 
@@ -276,7 +260,6 @@ static const struct memory_description charset_description[] = {
   { XD_LISP_OBJECT, offsetof (Lisp_Charset, unicode_map) },
   { XD_LISP_OBJECT, offsetof (Lisp_Charset, tags) },
   { XD_LISP_OBJECT, offsetof (Lisp_Charset, reverse_direction_charset) },
-  { XD_LISP_OBJECT, offsetof (Lisp_Charset, ccl_program) },
   { XD_UNION, offsetof (Lisp_Charset, to_unicode_table),
 #ifdef MAXIMIZE_UNICODE_TABLE_DEPTH
     2,
@@ -289,54 +272,6 @@ static const struct memory_description charset_description[] = {
   { XD_END }
 };
 
-#ifndef UNICODE_INTERNAL
-
-static int
-get_unallocated_encodable_charset_id (int dimension)
-{
-  if (dimension == 1)
-    {
-      if (chlook->next_allocated_dim1_id == -1)
-	return -1;
-      else
-	{
-	  /* First we use up official ID's, then private ID's, then
-	     return -1 (non-encodable ID's will be used) */
-	  int retval = chlook->next_allocated_dim1_id;
-	  if (chlook->next_allocated_dim1_id == MAX_OFFICIAL_DIM1_CHARSET_ID)
-	    chlook->next_allocated_dim1_id = MIN_PRIVATE_DIM1_CHARSET_ID;
-	  else if (chlook->next_allocated_dim1_id ==
-		   MAX_PRIVATE_DIM1_CHARSET_ID)
-	    chlook->next_allocated_dim1_id = -1;
-	  else
-	    chlook->next_allocated_dim1_id++;
-	  return retval;
-	}
-    }
-  else
-    {
-      text_checking_assert (dimension == 2);
-
-      /* Same logic here as above */
-      if (chlook->next_allocated_dim2_id == -1)
-	return -1;
-      else
-	{
-	  int retval = chlook->next_allocated_dim2_id;
-	  if (chlook->next_allocated_dim2_id == MAX_OFFICIAL_DIM2_CHARSET_ID)
-	    chlook->next_allocated_dim2_id = MIN_PRIVATE_DIM2_CHARSET_ID;
-	  else if (chlook->next_allocated_dim2_id ==
-		   MAX_PRIVATE_DIM2_CHARSET_ID)
-	    chlook->next_allocated_dim2_id = -1;
-	  else
-	    chlook->next_allocated_dim2_id++;
-	  return retval;
-	}
-    }
-
-}
-
-#endif /* not UNICODE_INTERNAL */
 
 
 /************************************************************************/
@@ -430,45 +365,6 @@ get_charset_iso2022_type (Lisp_Object cs)
 				     XCHARSET_FINAL (cs));
 }
 
-#if !defined (UNICODE_INTERNAL)
-
-/* Return true if a charset can be encoded as a string or character in the
-   old-Mule encoding, given the dimension, size and offset of the charset.
-   Currently, this is similar to but not the same as whether it can be
-   encoded as ISO-2022, since the presence of a final byte is
-   unnecessary. Any charset no bigger than 96x96 could in principle be
-   so encoded, but this restriction stays until the legacy paths are
-   purged. */
-
-static int
-old_mule_charset_encodable_by_properties (int dimension, int size0, int size1,
-					  int offset0, int offset1)
-{
-  int size0_ok, size1_ok;
-
-  offset0 &= 127;
-  offset1 &= 127;
-
-  size0_ok = (size0 == 94 && offset0 == 33) || (size0 == 96 && offset0 == 32);
-  size1_ok = (size1 == 94 && offset1 == 33) || (size1 == 96 && offset1 == 32);
-
-  
-  if (dimension == 1)
-    return size1_ok;
-  else
-    {
-      text_checking_assert (dimension == 2);
-      return size0_ok && size1_ok;
-    }
-}
-
-int
-old_mule_charset_encodable (Lisp_Object charset)
-{
-  return XCHARSET_ID (charset) <= MAX_ENCODABLE_CHARSET_ID;
-}
-
-#endif /* !defined (UNICODE_INTERNAL) */
      
 DEFUN ("charsetp", Fcharsetp, 1, 1, 0, /*
 Return non-nil if OBJECT is a charset.
@@ -666,15 +562,7 @@ make_charset (int id, int no_init_unicode_tables,
 
   if (id < 0)
     {
-#ifdef UNICODE_INTERNAL
       id = next_non_encodable_charset_id++;
-#else
-      if (old_mule_charset_encodable_by_properties (dimension, size0, size1,
-						    offset0, offset1))
-	id = get_unallocated_encodable_charset_id (dimension);
-      if (id < 0)
-	id = next_non_encodable_charset_id++;
-#endif /* not UNICODE_INTERNAL */
     }
 
   /* If this is a temporary place-holder charset, assign a temporary name
@@ -711,14 +599,6 @@ make_charset (int id, int no_init_unicode_tables,
 	  chlook->charset_by_attributes[type][final][direction] = obj;
 	}
 
-#ifndef UNICODE_INTERNAL
-      if (id <= MAX_ENCODABLE_CHARSET_ID)
-	{
-	  assert (NILP (chlook->charset_by_encodable_id
-			[id - MIN_ENCODABLE_CHARSET_ID]));
-	  chlook->charset_by_encodable_id[id - MIN_ENCODABLE_CHARSET_ID] = obj;
-	}
-#endif /* not UNICODE_INTERNAL */
     }
   else
     {
@@ -728,14 +608,6 @@ make_charset (int id, int no_init_unicode_tables,
 	 We do this because until now charsets could never be "deleted",
 	 so parts of the code don't bother to GC charsets. */
       obj = charset_by_attributes (type, final, direction);
-#ifndef UNICODE_INTERNAL
-      if (id <= MAX_ENCODABLE_CHARSET_ID)
-	{
-	  assert (EQ (chlook->charset_by_encodable_id
-		      [id - MIN_ENCODABLE_CHARSET_ID],
-		      obj));
-	}
-#endif /* not UNICODE_INTERNAL */
 
       assert (id == XCHARSET_ID (obj));
       remove_charset_from_hash_tables (obj);
@@ -775,7 +647,6 @@ make_charset (int id, int no_init_unicode_tables,
 #ifdef ALLOW_ALGORITHMIC_CONVERSION_TABLES
   XCHARSET_ALGO_LOW	(obj) = algo_low_or_internal_p;
 #endif /* ALLOW_ALGORITHMIC_CONVERSION_TABLES */
-  XCHARSET_CCL_PROGRAM	(obj) = Qnil;
   XCHARSET_REVERSE_DIRECTION_CHARSET (obj) = Qnil;
 
   XCHARSET_DIMENSION (obj) = dimension;
@@ -934,10 +805,6 @@ character set.  Recognized properties are:
 		arguments to `load-unicode-mapping-table'.  In the latter
 		format, either one or two charset codepoints need to be
 		given, depending on the dimension of the charset.
-`ccl-program'	A compiled CCL program used to convert a character in
-		this charset into an index into the font.  The CCL program
-		is passed the octets of the character, which will be within
-                the limits established by `offset' and `chars'.
 `tags'		A list of symbols defining logical categories which the
 		charset belongs to.  A charset tag can be used in place of
 		an actual charset in charset precedence lists used in
@@ -955,7 +822,6 @@ character set.  Recognized properties are:
   Lisp_Object unicode_map = Qnil;
   Lisp_Object tags = Qnil;
   Lisp_Object charset = Qnil;
-  Lisp_Object ccl_program = Qnil;
   Lisp_Object short_name = Qnil, long_name = Qnil;
   Lisp_Object existing_charset = Qnil;
   int temporary = UNBOUNDP (name);
@@ -1080,11 +946,6 @@ character set.  Recognized properties are:
 	      invalid_constant ("Invalid value for `final'", value);
 	  }
 
-	else if (EQ (keyword, Qccl_program))
-	  {
-            /* This errors if VALUE is not a valid CCL program. */
-	    ccl_program = get_ccl_program (value);
-	  }
 	else
 	  invalid_constant ("Unrecognized property", keyword);
       }
@@ -1162,8 +1023,6 @@ character set.  Recognized properties are:
 			  CSET_EXTERNAL);
   
   XCHARSET (charset)->temporary = temporary;
-  if (!NILP (ccl_program))
-    XCHARSET_CCL_PROGRAM (charset) = ccl_program;
 
   if (final)
     {
@@ -1317,11 +1176,7 @@ encodable).
        (charset))
 {
   charset = Fget_charset (charset);
-#ifdef UNICODE_INTERNAL
   return Qt;
-#else
-  return old_mule_charset_encodable (charset) ? Qt : Qnil;
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 DEFUN ("charset-short-name", Fcharset_short_name, 1, 1, 0, /*
@@ -1418,7 +1273,6 @@ Recognized properties are those listed in `make-charset', as well as
 		      make_fixnum (CHARSET_OFFSET (cs, 1)));
     }
   if (EQ (prop, Qregistries))    return CHARSET_REGISTRIES (cs);
-  if (EQ (prop, Qccl_program)) return CHARSET_CCL_PROGRAM (cs);
   if (EQ (prop, Qdirection))
     return CHARSET_DIRECTION (cs) == CHARSET_LEFT_TO_RIGHT ? Ql2r : Qr2l;
   if (EQ (prop, Qreverse_direction_charset))
@@ -1434,11 +1288,8 @@ Recognized properties are those listed in `make-charset', as well as
 DEFUN ("charset-id", Fcharset_id, 1, 1, 0, /*
 Return charset identification number of CHARSET.
 
-When configured with `--with-unicode-internal' (see `make-char'), this is
-simply an arbitrary value, retained for compatibility.  Otherwise, this is the
-internal charset ID of the charset, which is significant in how the internal
-string and character encodings are constructed.  This function is normally
-used only by CCL.
+This is simply an arbitrary value, retained for compatibility; it no
+longer corresponds to anything in the internal representation.
 */
 	(charset))
 {
@@ -1448,17 +1299,6 @@ used only by CCL.
 /* #### We need to figure out which properties we really want to
    allow to be set. */
 
-DEFUN ("set-charset-ccl-program", Fset_charset_ccl_program, 2, 2, 0, /*
-Set the `ccl-program' property of CHARSET to CCL-PROGRAM.
-*/
-       (charset, ccl_program))
-{
-  charset = Fget_charset (charset);
-  XCHARSET_CCL_PROGRAM (charset) = get_ccl_program (ccl_program);
-
-  face_property_was_changed (Vdefault_face, Qfont, Qglobal);
-  return Qnil;
-}
 
 void
 set_charset_registries (Lisp_Object charset, Lisp_Object registries)
@@ -1641,22 +1481,6 @@ octets C1 and C2 are stored in the high and low byte, respectively.
   split_combined_codepoint (charset, to_code, XCHARSET_MAX_CODE (charset, 0),
 			    XCHARSET_MAX_CODE (charset, 1), &high_c1, &high_c2);
 
-#ifndef UNICODE_INTERNAL
-  {
-    int i;
-
-    for (i = low_c1; i <= high_c1; i++)
-      {
-	Ichar low =
-	  charset_codepoint_to_ichar (charset, i, low_c2, CONVERR_FAIL);
-	Ichar high =
-	  charset_codepoint_to_ichar (charset, i, high_c2, CONVERR_FAIL);
-	assert (low >= 0);
-	assert (high >= 0);
-	call2 (func, Fcons (make_char (low), make_char (high)), arg);
-      }
-  }
-#else
   {
     /* #### Perhaps we should use a range table instead? */
     unsigned_char_dynarr *seen = Dynarr_new (unsigned_char);
@@ -1701,7 +1525,6 @@ octets C1 and C2 are stored in the high and low byte, respectively.
 
     unbind_to (depth);
   }
-#endif /* UNICODE_INTERNAL */
   
   return Qnil;
 }
@@ -1771,7 +1594,6 @@ syms_of_mule_charset (void)
   DEFSUBR (Fcharset_dimension);
   DEFSUBR (Fcharset_property);
   DEFSUBR (Fcharset_id);
-  DEFSUBR (Fset_charset_ccl_program);
   DEFSUBR (Fset_charset_registries);
   DEFSUBR (Fset_charset_tags);
   DEFSUBR (Fcharsets_in_region);
@@ -1816,13 +1638,8 @@ syms_of_mule_charset (void)
   DEFSYMBOL (Qjapanese_jisx0212);
   DEFSYMBOL (Qchinese_cns11643_1);
   DEFSYMBOL (Qchinese_cns11643_2);
-#ifdef UNICODE_INTERNAL
   DEFSYMBOL (Qchinese_big5);
   DEFSYMBOL (Qjapanese_shift_jis);
-#else
-  DEFSYMBOL (Qchinese_big5_1);
-  DEFSYMBOL (Qchinese_big5_2);
-#endif /* UNICODE_INTERNAL */
 
   DEFSYMBOL (Qcomposite);
 
@@ -1883,19 +1700,6 @@ vars_of_mule_charset (void)
       for (k = 0; k < countof (chlook->charset_by_attributes[0][0]); k++)
 	chlook->charset_by_attributes[i][j][k] = Qnil;
 
-#ifndef UNICODE_INTERNAL
-  /* Table of encodable charsets indexed by charset ID. */
-  for (i = 0; i < countof (chlook->charset_by_encodable_id); i++)
-    chlook->charset_by_encodable_id[i] = Qnil;
-
-  chlook->next_allocated_dim1_id = MIN_OFFICIAL_DIM1_CHARSET_ID;
-  chlook->next_allocated_dim2_id = MIN_OFFICIAL_DIM2_CHARSET_ID;
-
-  /* Under old-Mule, make sure the ID's are above all encodable ID's.
-     Under Unicode-internal, this value starts at 0, and all charsets have
-     ID's from this pool. */
-  next_non_encodable_charset_id = 1 + MAX_ENCODABLE_CHARSET_ID;
-#endif /* not UNICODE_INTERNAL */
 
   dump_add_opaque_int (&next_non_encodable_charset_id);
   staticpro (&Vcharset_hash_table);
@@ -1913,11 +1717,7 @@ complex_vars_of_mule_charset (void)
   /* Predefined character sets.  We store them into variables for
      ease of access. */
 
-#ifdef UNICODE_INTERNAL
 #define MAKE_CSID(foo) -1
-#else
-#define MAKE_CSID(foo) CHARSET_ID_##foo
-#endif
 
   /* NOTE: The Unicode mapping tables for these charsets are loaded at
      Lisp level by `load-unicode-tables' in unicode.el rather than set
@@ -1993,35 +1793,12 @@ complex_vars_of_mule_charset (void)
   Vcharset_chinese_cns11643_1 = Qnil;
   staticpro (&Vcharset_chinese_cns11643_2);
   Vcharset_chinese_cns11643_2 = Qnil;
-#ifdef UNICODE_INTERNAL
   /* We can support Shift-JIS and Big5 directly.*/
   staticpro (&Vcharset_japanese_shift_jis);
   Vcharset_japanese_shift_jis = Qnil;
   staticpro (&Vcharset_chinese_big5);
   Vcharset_chinese_big5 = Qnil;
-#else
-  staticpro (&Vcharset_chinese_big5_1);
-  Vcharset_chinese_big5_1 = Qnil;
-  staticpro (&Vcharset_chinese_big5_2);
-  Vcharset_chinese_big5_2 = Qnil;
-#endif /* UNICODE_INTERNAL */
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* #### For simplicity, we put composite chars into a 96x96 charset.
-     This is going to lead to problems because you can run out of
-     room, esp. as we don't yet recycle numbers. */
-  /* #### Figure out what should go into the Unicode translation table,
-     if we even support this crap at all */
-  staticpro (&Vcharset_composite);
-  Vcharset_composite =
-    make_charset (MAKE_CSID (COMPOSITE), 0, Qcomposite, 2,
-		  96, 96, 32, 32, 2, 0, 0,
-		  CHARSET_LEFT_TO_RIGHT,
-		  build_ascstring ("Composite"),
-		  build_defer_string ("Composite characters"),
-		  build_defer_string ("Composite characters"),
-		  vector1 (build_ascstring ("")), Qnil, Qnil, 0, CSET_INTERNAL);
-#else
   /* We create a hack so that we have a way of storing ESC 0 and ESC 1
      sequences as "characters", so that they will be output correctly. */
   staticpro (&Vcharset_composite);
@@ -2033,7 +1810,6 @@ complex_vars_of_mule_charset (void)
 		  build_defer_string ("Composite characters hack"),
 		  build_defer_string ("Composite characters hack"),
 		  vector1 (build_ascstring ("")), Qnil, Qnil, 0, CSET_INTERNAL);
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 #ifdef FIXED_UNICODE_CHARSETS
 
@@ -2116,12 +1892,7 @@ disksave_finalize_mule_charset (void)
   Vcharset_japanese_jisx0212 = Fget_charset (Qjapanese_jisx0212);
   Vcharset_chinese_cns11643_1 = Fget_charset (Qchinese_cns11643_1);
   Vcharset_chinese_cns11643_2 = Fget_charset (Qchinese_cns11643_2);
-#ifdef UNICODE_INTERNAL
   /* We can support Shift-JIS and Big5 directly.*/
   Vcharset_japanese_shift_jis = Fget_charset (Qjapanese_shift_jis);
   Vcharset_chinese_big5 = Fget_charset (Qchinese_big5);
-#else
-  Vcharset_chinese_big5_1 = Fget_charset (Qchinese_big5_1);
-  Vcharset_chinese_big5_2 = Fget_charset (Qchinese_big5_2);
-#endif /* UNICODE_INTERNAL */
 }

@@ -5270,7 +5270,7 @@ EXFUN (Fset_coding_category_system, 2);
 EXFUN (Fset_coding_priority_list, 1);
 EXFUN (Fsubsidiary_coding_system, 2);
 
-extern Lisp_Object Qshift_jis, Qiso2022, Qbig5, Qccl;
+extern Lisp_Object Qshift_jis, Qiso2022, Qbig5;
 extern Lisp_Object Qcharset_g0;
 extern Lisp_Object Qcharset_g1, Qcharset_g2, Qcharset_g3, Qcoding_system_error;
 extern Lisp_Object Qcoding_systemp, Qcr, Qcrlf, Qdecode, Qencode;
@@ -5742,13 +5742,8 @@ extern Lisp_Object Vcharset_korean_ksc5601;
 extern Lisp_Object Vcharset_japanese_jisx0212;
 extern Lisp_Object Vcharset_chinese_cns11643_1;
 extern Lisp_Object Vcharset_chinese_cns11643_2;
-#ifdef UNICODE_INTERNAL
 extern Lisp_Object Vcharset_chinese_big5;
 extern Lisp_Object Vcharset_japanese_shift_jis;
-#else
-extern Lisp_Object Vcharset_chinese_big5_1;
-extern Lisp_Object Vcharset_chinese_big5_2;
-#endif /* UNICODE_INTERNAL */
 extern Lisp_Object Vcharset_composite;
 
 extern Lisp_Object
@@ -5772,13 +5767,8 @@ extern Lisp_Object
   Qjapanese_jisx0212,
   Qchinese_cns11643_1,
   Qchinese_cns11643_2,
-#ifdef UNICODE_INTERNAL
   Qchinese_big5,
   Qjapanese_shift_jis,
-#else
-  Qchinese_big5_1,
-  Qchinese_big5_2,
-#endif /* UNICODE_INTERNAL */
   Qchinese_sisheng,
   Qcomposite;
 
@@ -6235,10 +6225,6 @@ Lisp_Object get_external_charset_codepoint (Lisp_Object charset,
 					    int munge_codepoints);
 enum converr decode_handle_error (Lisp_Object err, int allow_private);
 
-#ifdef ENABLE_COMPOSITE_CHARS
-Ichar lookup_composite_char (Ibyte *str, int len);
-Lisp_Object composite_char_string (Ichar ch);
-#endif /* ENABLE_COMPOSITE_CHARS */
 
 EXFUN (Ffind_charset, 1);
 EXFUN (Fget_charset, 1);
@@ -6266,13 +6252,8 @@ extern Lisp_Object Vcharset_korean_ksc5601;
 extern Lisp_Object Vcharset_japanese_jisx0212;
 extern Lisp_Object Vcharset_chinese_cns11643_1;
 extern Lisp_Object Vcharset_chinese_cns11643_2;
-#ifdef UNICODE_INTERNAL
 extern Lisp_Object Vcharset_chinese_big5;
 extern Lisp_Object Vcharset_japanese_shift_jis;
-#else
-extern Lisp_Object Vcharset_chinese_big5_1;
-extern Lisp_Object Vcharset_chinese_big5_2;
-#endif /* UNICODE_INTERNAL */
 extern Lisp_Object Vcharset_composite;
 
 Ichar Lstream_get_ichar_1 (Lstream *stream, int first_char);
@@ -6516,10 +6497,8 @@ extern alloca_convert_vals_dynarr *active_alloca_convert;
 MODULE_API int find_pos_of_existing_active_alloca_convert (const char *
 							   srctext);
 
-#ifdef UNICODE_INTERNAL
 extern int firstbyte_mask[];
 extern unsigned int utf8_offsets_by_rep_bytes[];
-#endif /* UNICODE_INTERNAL */
 
 /* Defined in undo.c */
 extern Lisp_Object Qinhibit_read_only;

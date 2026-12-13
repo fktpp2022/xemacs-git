@@ -45,7 +45,6 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 #include "window.h"
 #include "text.h"
 
-#include "mule-ccl.h"
 #include "charset.h"
 
 #define NEED_GCCACHE_H

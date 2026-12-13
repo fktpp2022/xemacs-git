@@ -225,13 +225,6 @@ Lisp_Object Vprecedence_array_charsets_seen_hash;
 
 Lisp_Object Qignore_first_column;
 
-#ifndef UNICODE_INTERNAL
-Lisp_Object Vcharset_jit_ucs_charset_0;
-Lisp_Object Vcurrent_jit_charset;
-int last_allocated_jit_c1, last_allocated_jit_c2;
-int number_of_jit_charsets;
-Lisp_Object Vcharset_descr;
-#endif
 
 
 /* There is no single badval that will work for all cases with the from tables,
@@ -1287,62 +1280,6 @@ unicode_to_one_charset_codepoint (int code, Lisp_Object charset,
 				   c1, c2);
 }
 
-#ifndef UNICODE_INTERNAL
-
-static void
-allocate_jit_ucs_charset (void)
-{
-  Vcurrent_jit_charset
-    = Fmake_charset (Fintern (emacs_sprintf_string ("jit-ucs-charset-%d",
-                                                    number_of_jit_charsets),
-                              Qnil),
-                     Vcharset_descr,
-                     listu (Qcolumns, Qone, Qchars, make_fixnum (96),
-                            Qdimension, make_fixnum (2),
-                            /* not allowed to set non-nil tags when not yet
-                               initialized, for bootstrapping reasons; these
-                               get set in mule-charset.el */
-                            Qtags, initialized ? list2 (intern ("jit"),
-                                                        Qinternal) : Qnil,
-                            Qunbound));
-                                 
-  XCHARSET (Vcurrent_jit_charset)->jit_charset_p = 1;
-  last_allocated_jit_c1 = last_allocated_jit_c2 = 32;
-
-  number_of_jit_charsets++;
-}
-
-/* Return a free JIT codepoint.  Return 1 on success, 0 on failure.
-   (Currently never returns 0.  Presumably if we ever run out of JIT charsets,
-   we will signal an error in Fmake_charset().) */
-
-static int
-get_free_jit_codepoint (Lisp_Object *charset, int *c1, int *c2)
-{
-  if (!NILP (Vcurrent_jit_charset) &&
-      !(last_allocated_jit_c1 == 127 && last_allocated_jit_c2 == 127))
-    {
-      if (127 == last_allocated_jit_c2)
-	{
-	  ++last_allocated_jit_c1;
-	  last_allocated_jit_c2 = 0x20;
-	}
-      else
-	{
-	  ++last_allocated_jit_c2;
-	}
-    }
-  else
-    allocate_jit_ucs_charset ();
-  *charset = Vcurrent_jit_charset;
-  *c1 = last_allocated_jit_c1;
-  *c2 = last_allocated_jit_c2;
-  ASSERT_VALID_CHARSET_CODEPOINT (*charset, *c1, *c2);
-  
-  return 1;
-}
-
-#endif /* not UNICODE_INTERNAL */
 
 /* Convert a Unicode codepoint to a charset codepoint.  PRECEDENCE_LIST is
    a list of charsets.  The charsets will be consulted in order for
@@ -1396,19 +1333,6 @@ unicode_to_charset_codepoint_raw (int code,
 
   /* Unable to convert */
 
-#ifndef UNICODE_INTERNAL
-  /* Non-Unicode-internal: Maybe do just-in-time assignment */
-
-  for (i = 0; i < n; i++)
-    {
-      if (EQ (Dynarr_at (precdyn, i), Vcharset_jit_ucs_charset_0))
-	{
-	  get_free_jit_codepoint (charset, c1, c2);
-	  set_unicode_conversion (code, *charset, *c1, *c2);
-	  goto done;
-	}
-    }
-#endif /* not UNICODE_INTERNAL */
 
   /* Unable to convert; try the private codepoint range -- i.e. a private
      Unicode codepoint generated to maintain round-trip conversion with
@@ -2562,8 +2486,8 @@ Unicode tables or in the charset:
   The JIS X 0208 tables have 3 columns of data instead of 2.  The first
   column contains the Shift-JIS codepoint, which we ignore.
 `big5'
-  The charset codepoints are Big Five codepoints; convert it to the
-  hacked-up Mule codepoint in `chinese-big5-1' or `chinese-big5-2'.
+  The charset codepoints are Big Five codepoints in `chinese-big5';
+  they are mapped to Unicode codepoints through the Big5 table.
 */
      (filename, charset, start, end, offset, flags))
 {
@@ -2575,9 +2499,6 @@ Unicode tables or in the charset:
   int stage;
   int st = 0, en = INT_MAX, of = 0;
   int to_unicode_min_val[256], to_unicode_max_val[256];
-#ifndef UNICODE_INTERNAL
-  int big5_other_unicode_min_val[256], big5_other_unicode_max_val[256];
-#endif /* not UNICODE_INTERNAL */
   int i;
 
   /* This may be called to autoload the Unicode tables, from a function
@@ -2589,22 +2510,6 @@ Unicode tables or in the charset:
   verify_load_unicode_args (filename, start, end, offset, flags,
 			    &st, &en, &of, &flgs);
 
-#ifndef UNICODE_INTERNAL
-  if (flgs & LOAD_UNICODE_BIG5)
-    {
-      /* At this point the charsets haven't been initialized
-	 yet, so at least set the values for big5-1 and big5-2
-	 so we can use big5_char_to_fake_codepoint(). */
-      Vcharset_chinese_big5_1 = Fget_charset (Qchinese_big5_1);
-      Vcharset_chinese_big5_2 = Fget_charset (Qchinese_big5_2);
-
-      for (i = 0; i < 256; i++)
-	{
-	  big5_other_unicode_min_val[i] = 255;
-	  big5_other_unicode_max_val[i] = 0;
-	}
-    }
-#endif /* not UNICODE_INTERNAL */
 
   for (i = 0; i < 256; i++)
     {
@@ -2678,34 +2583,6 @@ Unicode tables or in the charset:
 		  cp1high = cp1 >> 8;
 		  cp1low = cp1 & 255;
 
-#ifndef UNICODE_INTERNAL
-		  if (flgs & LOAD_UNICODE_BIG5)
-		    {
-		      big5_char_to_fake_codepoint (cp1high, cp1low,
-						   &charset, &c1, &c2);
-		      if (NILP (charset))
-			{
-			  if (stage == 0)
-			    warn_when_safe (Qunicode, Qwarning,
-					    "Out of range Big5 codepoint 0x%x "
-					    "in translation file %s:\n%s",
-					    cp1, XSTRING_DATA (filename),
-					    line);
-			}
-		      else if (EQ (charset, Vcharset_chinese_big5_1))
-			goto do_it;
-		      else if (stage == 0)
-			{
-			  if (c2 < big5_other_unicode_min_val[c1])
-			    big5_other_unicode_min_val[c1] = c2;
-			  if (c2 > big5_other_unicode_max_val[c1])
-			    big5_other_unicode_max_val[c1] = c2;
-			}
-		      else
-			set_unicode_conversion (cp2, charset, c1, c2);
-		    }
-		  else
-#endif /* not UNICODE_INTERNAL */
 		    {
 		      int l1, l2, h1, h2;
 		      c1 = cp1high, c2 = cp1low;
@@ -2735,19 +2612,6 @@ Unicode tables or in the charset:
 
       if (stage == 0)
 	{
-#ifndef UNICODE_INTERNAL
-	  if (flgs & LOAD_UNICODE_BIG5)
-	    {
-	      for (i = 0; i < 256; i++)
-		if (big5_other_unicode_min_val[i] <=
-		    big5_other_unicode_max_val[i])
-		  ensure_to_unicode_holds_range
-		    (Vcharset_chinese_big5_2, i, big5_other_unicode_min_val[i],
-		     big5_other_unicode_max_val[i] -
-		     big5_other_unicode_min_val[i] + 1, 1);
-	      charset = Vcharset_chinese_big5_1;
-	    }
-#endif
 	  for (i = 0; i < 256; i++)
 	    if (to_unicode_min_val[i] <= to_unicode_max_val[i])
 	      ensure_to_unicode_holds_range
@@ -3254,13 +3118,12 @@ encode_unicode_to_dynarr (int code, struct coding_stream *str,
 	 in the interest of preservation of the user's data.  */
       if (code > UNICODE_OFFICIAL_MAX && !allow_private)
 	{
-	  /* Ticket 211: under UNICODE_INTERNAL, ichars are Unicode codepoints,
-	     so a private-charset pseudo-codepoint (>= 0x800000) or a value
-	     beyond the official range reaches this branch directly instead of
-	     being -1.  Such a codepoint has no official UTF-32/UCS-4
-	     representation, so report it as unencodable and write the
-	     replacement character, matching the UTF-16 branch above.  Under
-	     the old Mule representation, code is already -1 or a valid
+	  /* Ticket 211: ichars are Unicode codepoints, so a private-charset
+	     pseudo-codepoint (>= 0x800000) or a value beyond the official
+	     range reaches this branch directly instead of being -1.  Such a
+	     codepoint has no official UTF-32/UCS-4 representation, so report
+	     it as unencodable and write the replacement character, matching
+	     the UTF-16 branch above (a value is already -1 or a valid
 	     official codepoint, so this is a no-op there.  */
 	  handle_encoding_error_before_output (str, src, dst, 1,
 					       CODING_UNENCODABLE);
@@ -3552,11 +3415,10 @@ unicode_decode (struct coding_stream *str, const UExtbyte *src,
 						 UNICODE_ALLOW_PRIVATE)
 		      && valid_ichar_p (ch))
 		    {
-		      /* Ticket 211: under UNICODE_INTERNAL, an ichar must be a
-			 representable value (< CHAR_CODE_LIMIT) as well as a
-			 Unicode codepoint; otherwise non_ascii_set_itext_ichar()
-			 trips its ASSERT_VALID_ICHAR.  Under the old Mule
-			 representation valid_ichar_p is a no-op for these codes.  */
+		      /* Ticket 211: an ichar must be a representable value
+			 (< CHAR_CODE_LIMIT) as well as a Unicode codepoint;
+			 otherwise non_ascii_set_itext_ichar() trips its
+			 ASSERT_VALID_ICHAR.  */
 		      decode_unicode_to_dynarr_0 (ch, dst,
 						  data, ignore_bom);
                       data->characters_seen++;
@@ -3685,15 +3547,6 @@ unicode_encode (struct coding_stream *str, const Ibyte *src,
     = XCODING_SYSTEM_UNICODE_ALLOW_PRIVATE (str->codesys);
   const Ibyte *srcend = src + n;
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  /* flags for handling composite chars.  We do a little switcheroo
-     on the source while we're outputting the composite char. */
-  const Ibyte *saved_src = NULL;
-  const Ibyte *saved_srcend = NULL;
-  int in_composite = 0;
-
- back_to_square_n:
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   if (XCODING_SYSTEM_UNICODE_NEED_BOM (str->codesys) && !data->wrote_bom)
     {
@@ -3730,75 +3583,17 @@ unicode_encode (struct coding_stream *str, const Ibyte *src,
       else
 	{
 	  /* Processing a non-ASCII character */
-#ifndef UNICODE_INTERNAL
-	  Lisp_Object charset;
-	  int c1, c2;
-#endif
 	  Ichar ich = itext_ichar (src);
           INC_IBYTEPTR (src);
 
-#ifdef UNICODE_INTERNAL
 	  if (encode_unicode_to_dynarr (ich, str, src, dst, type,
 					little_endian, 0, allow_private) < 0)
 	    {
 	      ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
 	    }
-#else
-	  ichar_to_charset_codepoint (ich, Qnil, &charset, &c1, &c2,
-				      CONVERR_FAIL);
-#ifdef ENABLE_COMPOSITE_CHARS
-	  if (EQ (charset, Vcharset_composite))
-	    {
-	      if (in_composite)
-		{
-		  /* #### Bother! We don't know how to
-		     handle this yet. */
-		  encode_unicode_to_dynarr (-1, str, src, dst,
-					    type, little_endian, 0,
-                                            allow_private);
-		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
-		}
-	      else
-		{
-		  Ichar emch =
-		    charset_codepoint_to_ichar
-		    /* This is the old-Mule path; charset_codepoint_to_ichar
-		       ignores FAIL there, so the argument is irrelevant. */
-		    (Vcharset_composite, c1, c2, CONVERR_SUCCEED);
-		  Lisp_Object lstr = composite_char_string (emch);
-		  saved_srcend = srcend;
-		  saved_src = src;
-		  in_composite = 1;
-		  src = XSTRING_DATA (lstr);
-		  srcend = src + XSTRING_LENGTH (lstr);
-		}
-	    }
-	  else
-#endif /* ENABLE_COMPOSITE_CHARS */
-	    {
-	      int code =
-		charset_codepoint_to_unicode
-		(charset, c1, c2, CONVERR_FAIL);
-	      if (encode_unicode_to_dynarr (code, str, src, dst, type,
-					    little_endian, 0,
-                                            allow_private) < 0)
-		{
-		  ENCODING_ERROR_RETURN_OR_CONTINUE (str, src);
-		}
-	    }
-#endif /* UNICODE_INTERNAL */
 	}
     }
 
-#ifdef ENABLE_COMPOSITE_CHARS
-  if (in_composite)
-    {
-      src = saved_src;
-      srcend = saved_srcend;
-      in_composite = 0;
-      goto back_to_square_n; /* Wheeeeeeeee ..... */
-    }
-#endif /* ENABLE_COMPOSITE_CHARS */
 
   /* La palabra se hizo carne! */
   /* O verbo fez-se carne! */
@@ -4167,16 +3962,6 @@ vars_of_unicode (void)
 {
   Fprovide (intern ("unicode"));
 
-#ifndef UNICODE_INTERNAL
-  dump_add_opaque_int (&number_of_jit_charsets);
-  dump_add_opaque_int (&last_allocated_jit_c1);
-  dump_add_opaque_int (&last_allocated_jit_c2);
-  staticpro (&Vcurrent_jit_charset);
-  Vcurrent_jit_charset = Qnil;
-  staticpro (&Vcharset_descr);
-  Vcharset_descr
-    = build_defer_string ("Mule charset for otherwise unknown Unicode code points.");
-#endif /* not UNICODE_INTERNAL */
 
   staticpro (&Vdefault_unicode_precedence_list);
   /* Gets reset in complex_vars_of_unicode() */
@@ -4278,26 +4063,12 @@ complex_vars_of_unicode (void)
             Qunicode_type, Qutf_8,
             Qunbound));
 
-#ifndef UNICODE_INTERNAL
-  /* Allocate the first JIT charset so that it appears in Unicode
-     precedence lists.  This is important because JIT characters will only
-     be generated in jit-ucs-charset-0 is seen in the precedence list.
-  */
-  allocate_jit_ucs_charset ();
-  Vcharset_jit_ucs_charset_0 = Vcurrent_jit_charset;
-  staticpro (&Vcharset_jit_ucs_charset_0);
-#endif /* not UNICODE_INTERNAL */
 
   /* Set up a default-unicode-precedence-list for the moment so that
      e.g. unicode.el won't run into real problems doing the stuff it
      does */
   Vdefault_unicode_precedence_list =
-#ifndef UNICODE_INTERNAL
-    list4 (Vcharset_ascii, Vcharset_control_1, Vcharset_latin_iso8859_1,
-	   Vcharset_jit_ucs_charset_0)
-#else /* UNICODE_INTERNAL */
     list3 (Vcharset_ascii, Vcharset_control_1, Vcharset_latin_iso8859_1)
-#endif /* UNICODE_INTERNAL */
     ;
   Vdefault_unicode_precedence_array =
     simple_convert_predence_list_to_array (Vdefault_unicode_precedence_list);

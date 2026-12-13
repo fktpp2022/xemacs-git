@@ -1982,12 +1982,6 @@ w2m (w_char *wp, Ibyte *mp, Lisp_Object charset)
 	    Lisp_Object newchar = charset;
 	    if (EQ (charset, Vcharset_japanese_jisx0208))
 	      newchar = Vcharset_japanese_jisx0212;
-#ifndef UNICODE_INTERNAL
-	    /* old-Mule splits Big5 into two charsets; a Big5-1 code in
-	       NECSR with the 0x8000 flag continues as Big5-2. */
-	    else if (EQ (charset, Vcharset_chinese_big5_1))
-	      newchar = Vcharset_chinese_big5_2;
-#endif /* not UNICODE_INTERNAL */
 	    mp += charset_codepoint_to_itext (newchar, (wc & 0x7f00) >> 8,
 					      wc & 0x007f, mp,
 					      CONVERR_USE_PRIVATE);

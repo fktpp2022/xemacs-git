@@ -379,7 +379,6 @@ Epoch 4.0 released August 27, 1990.
      menubar-msw.c (sort of)
      menubar-x.c (sort of)
      mule-canna.c (sort of)
-     mule-ccl.c
      mule-coding.c (scattered in the file)
      mule-wnn.c (in japanese)
      redisplay.c (various scattered)
@@ -1570,7 +1569,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
 
       syms_of_file_coding ();
       syms_of_unicode ();
-      syms_of_mule_ccl ();
       syms_of_mule_charset ();
       syms_of_mule_coding ();
 #ifdef HAVE_WNN
@@ -2049,7 +2047,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
 #endif
 #endif	/* HAVE_MS_WINDOWS */
 
-      vars_of_mule_ccl ();
       vars_of_mule_charset ();
       vars_of_unicode ();
       vars_of_mule_coding ();

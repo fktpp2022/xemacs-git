@@ -816,19 +816,7 @@ buffer_filtered_unicode_to_ichar (int code, struct buffer *buf,
   ASSERT_VALID_UNICODE_CODEPOINT (code);
   text_checking_assert (buf);
 
-#ifndef UNICODE_INTERNAL
-  {
-    Ichar ch;
-    ch = filtered_unicode_to_ichar (code, buf->unicode_precedence_array,
-				    predicate, CONVERR_FAIL);
-    if (ch < 0)
-      ch = filtered_unicode_to_ichar (code, Vdefault_unicode_precedence_array,
-				      predicate, fail);
-    return ch;
-  }
-#else
   return filtered_unicode_to_ichar (code, Qnil, predicate, fail);
-#endif /* !defined (UNICODE_INTERNAL) */
 }
 
 DECLARE_INLINE_HEADER (
@@ -879,17 +867,12 @@ buffer_filtered_ichar_to_charset_codepoint (Ichar ch, struct buffer *buf,
 )
 {
   text_checking_assert (buf);
-#ifdef UNICODE_INTERNAL
   filtered_ichar_to_charset_codepoint (ch, buf->unicode_precedence_array,
 				       predicate, charset, c1, c2,
 				       CONVERR_FAIL);
   if (NILP (*charset))
     filtered_ichar_to_charset_codepoint (ch, Vdefault_unicode_precedence_array,
 					 predicate, charset, c1, c2, fail);
-#else
-  filtered_ichar_to_charset_codepoint (ch, Qnil, predicate, charset, c1, c2,
-				       fail);
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 DECLARE_INLINE_HEADER (
@@ -914,7 +897,6 @@ buffer_filtered_itext_to_charset_codepoint (const Ibyte *ptr,
 )
 {
   text_checking_assert (buf);
-#ifdef UNICODE_INTERNAL
   filtered_itext_to_charset_codepoint (ptr, buf->unicode_precedence_array,
 				       predicate, charset, c1, c2,
 				       CONVERR_FAIL);
@@ -922,10 +904,6 @@ buffer_filtered_itext_to_charset_codepoint (const Ibyte *ptr,
     filtered_itext_to_charset_codepoint (ptr,
 					 Vdefault_unicode_precedence_array,
 					 predicate, charset, c1, c2, fail);
-#else
-  filtered_itext_to_charset_codepoint (ptr, Qnil, predicate, charset, c1, c2,
-				       fail);
-#endif /* (not) UNICODE_INTERNAL */
 }
 
 DECLARE_INLINE_HEADER (
@@ -941,31 +919,23 @@ buffer_itext_to_charset_codepoint (const Ibyte *ptr, struct buffer *buf,
 
 /* Returns the charset of CH in BUF, for the per-charset font-selection
    model (find_charset_font(), font_spec_matches_charset(), the redisplay
-   run-splitting code).  Under Unicode-internal it looks the char up in the
-   buffer's precedence list (returning nil if it is in no listed charset);
-   under old-Mule it consults the just-in-time charset.
+   run-splitting code).  It looks the char up in the buffer's precedence
+   list (returning nil if it is in no listed charset).
 
    The long-term direction is per-character font methods instead of
-   per-charset ones -- a character may have no national charset under
-   Unicode-internal -- but the specifier/faces plumbing is still
-   per-charset, and old-Mule must keep compiling until the legacy paths
-   are purged. */
+   per-charset ones -- a character may have no national charset -- but
+   the specifier/faces plumbing is still per-charset. */
 DECLARE_INLINE_HEADER (
 Lisp_Object
-buffer_ichar_charset_obsolete_me_baby (struct buffer *
-				       USED_IF_UNICODE_INTERNAL (buf),
+buffer_ichar_charset_obsolete_me_baby (struct buffer *buf,
 				       Ichar ch)
 )
 {
-#ifdef UNICODE_INTERNAL
   int byte1, byte2;
   Lisp_Object charset;
   buffer_ichar_to_charset_codepoint (ch, buf, &charset, &byte1, &byte2,
 				     CONVERR_FAIL);
   return charset;
-#else
-  return old_mule_ichar_charset (ch);
-#endif
 
 }
 
