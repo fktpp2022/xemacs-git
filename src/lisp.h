@@ -5740,10 +5740,12 @@ extern Lisp_Object Vcharset_korean_ksc5601;
 extern Lisp_Object Vcharset_japanese_jisx0212;
 extern Lisp_Object Vcharset_chinese_cns11643_1;
 extern Lisp_Object Vcharset_chinese_cns11643_2;
+#ifdef UNICODE_INTERNAL
+extern Lisp_Object Vcharset_chinese_big5;
+extern Lisp_Object Vcharset_japanese_shift_jis;
+#else
 extern Lisp_Object Vcharset_chinese_big5_1;
 extern Lisp_Object Vcharset_chinese_big5_2;
-#ifdef UNICODE_INTERNAL
-extern Lisp_Object Vcharset_japanese_shift_jis;
 #endif /* UNICODE_INTERNAL */
 extern Lisp_Object Vcharset_composite;
 
@@ -5769,10 +5771,12 @@ extern Lisp_Object
   Qchinese_cns11643_1,
   Qchinese_cns11643_2,
 #ifdef UNICODE_INTERNAL
+  Qchinese_big5,
   Qjapanese_shift_jis,
-#endif /* UNICODE_INTERNAL */
+#else
   Qchinese_big5_1,
   Qchinese_big5_2,
+#endif /* UNICODE_INTERNAL */
   Qchinese_sisheng,
   Qcomposite;
 
@@ -6260,8 +6264,13 @@ extern Lisp_Object Vcharset_korean_ksc5601;
 extern Lisp_Object Vcharset_japanese_jisx0212;
 extern Lisp_Object Vcharset_chinese_cns11643_1;
 extern Lisp_Object Vcharset_chinese_cns11643_2;
+#ifdef UNICODE_INTERNAL
+extern Lisp_Object Vcharset_chinese_big5;
+extern Lisp_Object Vcharset_japanese_shift_jis;
+#else
 extern Lisp_Object Vcharset_chinese_big5_1;
 extern Lisp_Object Vcharset_chinese_big5_2;
+#endif /* UNICODE_INTERNAL */
 extern Lisp_Object Vcharset_composite;
 
 Ichar Lstream_get_ichar_1 (Lstream *stream, int first_char);

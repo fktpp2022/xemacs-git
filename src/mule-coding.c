@@ -1204,6 +1204,7 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (big5);
    contains frequently used characters and the latter contains less
    frequently used characters.  */
 
+#ifndef UNICODE_INTERNAL
 /* Number of Big5 characters which have the same code in 1st byte.  */
 
 #define BIG5_SAME_ROW (0xFF - 0xA1 + 0x7F - 0x40)
@@ -1276,6 +1277,7 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (big5);
   b2 = I % BIG5_SAME_ROW;						\
   b2 += b2 < 0x3F ? 0x40 : 0x62;					\
 } while (0)
+#endif /* not UNICODE_INTERNAL */
 
 inline static int
 byte_big5_two_byte_1_p (int c)
@@ -1389,14 +1391,25 @@ big5_encode (struct coding_stream *str, const Ibyte *src,
 	      private_unicode_to_charset_codepoint (code, &charset, &c1, &c2);
 	      if (!NILP (charset))
 	        {
+#ifdef UNICODE_INTERNAL
+	          /* Under unicode-internal there is one Big5 charset,
+		     `chinese-big5', whose codepoints are the Big5 bytes
+		     (offset 161/64). */
+	          if (EQ (charset, Vcharset_chinese_big5))
+		    {
+		      Dynarr_add (dst, (UExtbyte) c1);
+		      Dynarr_add (dst, (UExtbyte) c2);
+		    }
+#else
 	          if (EQ (charset, Vcharset_chinese_big5_1) ||
 	              EQ (charset, Vcharset_chinese_big5_2))
-	            {
-	              UExtbyte b1, b2;
-	              ENCODE_BIG5 (charset, c1, c2, b1, b2);
-	              Dynarr_add (dst, b1);
-	              Dynarr_add (dst, b2);
-	            }
+		    {
+		      UExtbyte b1, b2;
+		      ENCODE_BIG5 (charset, c1, c2, b1, b2);
+		      Dynarr_add (dst, b1);
+		      Dynarr_add (dst, b2);
+		    }
+#endif /* UNICODE_INTERNAL */
 	          else
 	            {
 	              handle_standard_encoding_error (str, src, dst);
@@ -1512,14 +1525,32 @@ big5_convert (struct coding_stream *str, const unsigned char *src,
 static void
 big5_init (Lisp_Object codesys)
 {
+#ifdef UNICODE_INTERNAL
+  /* Under unicode-internal, Big5 is one charset, `chinese-big5'. */
+  XCODING_SYSTEM_BIG5_CHARSET_PRECEDENCE (codesys)
+    = simple_convert_predence_list_to_array
+    (list1 (Fget_charset (Qchinese_big5)));
+#else
+  /* Look the charsets up by name: this runs while the coding system is
+     being created, which is before Vcharset_chinese_big5_1/2 are
+     filled in (that happens after loadup). */
   XCODING_SYSTEM_BIG5_CHARSET_PRECEDENCE (codesys)
     = simple_convert_predence_list_to_array
     (list2 (Fget_charset (Qchinese_big5_1), Fget_charset (Qchinese_big5_2)));
+#endif /* UNICODE_INTERNAL */
 }
 
 static Ichar
 decode_big5_char (int b1, int b2)
 {
+#ifdef UNICODE_INTERNAL
+  if (byte_big5_two_byte_1_p (b1) &&
+      byte_big5_two_byte_2_p (b2))
+    return charset_codepoint_to_ichar (Vcharset_chinese_big5, b1, b2,
+				       CONVERR_FAIL);
+  else
+    return -1;
+#else
   if (byte_big5_two_byte_1_p (b1) &&
       byte_big5_two_byte_2_p (b2))
     {
@@ -1531,8 +1562,10 @@ decode_big5_char (int b1, int b2)
     }
   else
     return -1;
+#endif /* UNICODE_INTERNAL */
 }
 
+#ifndef UNICODE_INTERNAL
 void
 big5_char_to_fake_codepoint (int b1, int b2, Lisp_Object *charset, int *c1,
 			     int *c2)
@@ -1549,6 +1582,7 @@ big5_char_to_fake_codepoint (int b1, int b2, Lisp_Object *charset, int *c1,
       *c2 = 0;
     }
 }
+#endif /* not UNICODE_INTERNAL */
 
 DEFUN ("decode-big5-char", Fdecode_big5_char, 1, 1, 0, /*
 Convert Big Five character codes in CODE into a character.
@@ -1590,6 +1624,12 @@ term `encode' is used for this operation.
   CHECK_CHAR_COERCE_INT (character);
   ichar_to_charset_codepoint (XCHAR (character), precedence,
 			      &charset, &c1, &c2, CONVERR_FAIL);
+#ifdef UNICODE_INTERNAL
+  /* Under unicode-internal there is one Big5 charset, `chinese-big5',
+     whose codepoints are the Big5 bytes (offset 161/64). */
+  if (EQ (charset, Vcharset_chinese_big5))
+    return Fcons (make_fixnum (c1), make_fixnum (c2));
+#else
   if (EQ (charset, Vcharset_chinese_big5_1) ||
       EQ (charset, Vcharset_chinese_big5_2))
     {
@@ -1597,6 +1637,7 @@ term `encode' is used for this operation.
       ENCODE_BIG5 (charset, c1, c2, b1, b2);
       return Fcons (make_fixnum (b1), make_fixnum (b2));
     }
+#endif /* UNICODE_INTERNAL */
   else
     return Qnil;
 }
