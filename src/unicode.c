@@ -1153,14 +1153,6 @@ set_unicode_conversion (int code, Lisp_Object charset, int c1, int c2)
   /* This assert is needed because it is simply unimplemented. */
   text_checking_assert (!EQ (charset, Vcharset_composite));
 
-  if (old_code >= 0 && old_code <= 127)
-    {
-      assert (XCHARSET (charset)->number_of_ascii_mappings > 0);
-      XCHARSET (charset)->number_of_ascii_mappings--;
-    }
-  if (code >= 0 && code <= 127)
-    XCHARSET (charset)->number_of_ascii_mappings++;
-
 #ifdef SLEDGEHAMMER_CHECK_UNICODE
   sledgehammer_check_unicode_tables (charset);
 #endif
@@ -1535,15 +1527,27 @@ allocate_precedence_array (void)
 {
   Lisp_Object precedence_array = ALLOC_NORMAL_LISP_OBJECT (precedence_array);
   struct precedence_array *data = XPRECEDENCE_ARRAY (precedence_array);
+  int i;
+
   data->precdyn = Dynarr_new (Lisp_Object);
+  data->seen_ascii = 0;
+  data->has_ascii_override = 0;
+  for (i = 0; i < ASCII_OVERRIDE_TABLE_SIZE; i++)
+    data->ascii_override_owner[i] = -1;
   return precedence_array;
 }
 
 void
 reset_precedence_array (Lisp_Object precarray)
 {
-  Lisp_Object_dynarr *precdyn = XPRECEDENCE_ARRAY_DYNARR (precarray);
-  Dynarr_reset (precdyn);
+  struct precedence_array *data = XPRECEDENCE_ARRAY (precarray);
+  int i;
+
+  Dynarr_reset (data->precdyn);
+  data->seen_ascii = 0;
+  data->has_ascii_override = 0;
+  for (i = 0; i < ASCII_OVERRIDE_TABLE_SIZE; i++)
+    data->ascii_override_owner[i] = -1;
 }
 
 void
@@ -1564,15 +1568,30 @@ add_charset_to_precedence_array (Lisp_Object charset, Lisp_Object precarray)
   Lisp_Object_dynarr *precdyn = XPRECEDENCE_ARRAY_DYNARR (precarray);
   if (NILP (Fgethash (charset, Vprecedence_array_charsets_seen_hash, Qnil)))
     {
+      int index = Dynarr_length (precdyn);
       Dynarr_add (precdyn, charset);
       Fputhash (charset, Qt, Vprecedence_array_charsets_seen_hash);
-      /* Update the flags used to determine whether we can short-circuit
-	 ASCII conversion */
       if (EQ (charset, Vcharset_ascii))
 	precarr->seen_ascii = 1;
-      else if (XCHARSET (charset)->number_of_ascii_mappings > 0 &&
-	       !precarr->seen_ascii)
-	precarr->has_overriding_ascii = 1;
+      else if (!precarr->seen_ascii)
+	{
+	  /* This charset is higher-precedence than ASCII.  Record which
+	     ASCII-range codepoints it maps, so the short-circuit gates can
+	     ask about a specific codepoint instead of falling back for the
+	     whole range.  Querying the mapping loads the charset's Unicode
+	     table if it is still pending autoload. */
+	  int code;
+	  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+	    if (precarr->ascii_override_owner[code] < 0)
+	      {
+		int c1, c2;
+		if (unicode_to_one_charset_codepoint (code, charset, &c1, &c2))
+		  {
+		    precarr->ascii_override_owner[code] = index;
+		    precarr->has_ascii_override = 1;
+		  }
+	      }
+	}
     }
 }
 

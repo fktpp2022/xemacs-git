@@ -146,13 +146,6 @@ struct Lisp_Charset
 #endif /* ALLOW_ALGORITHMIC_CONVERSION_TABLES */
 
 
-  /* Number of Unicode mappings involving Unicode codepoints 0 - 127.
-     NOTE: Currently we don't really need to keep track of how many mappings
-     there are, just whether we've set a mapping.  But if we ever added
-     functionality to remove a mapping, we'd have to keep track of the number
-     of mappings to determine whether there are any currently. */
-  int number_of_ascii_mappings;
-
   /* If set, this is a "temporary" charset created when we encounter
      an unknown final.  This is so that we can successfully compile
      and load such files.  We allow a real charset to be created on top
@@ -500,7 +493,7 @@ filtered_unicode_to_charset_codepoint (int code,
 )
 {
   ASSERT_VALID_UNICODE_CODEPOINT (code);
-  if (code <= 0x7F && !XPRECEDENCE_ARRAY (precarray)->has_overriding_ascii
+  if (code <= 0x7F && !PRECEDENCE_ARRAY_ASCII_OVERRIDDEN (precarray, code)
       && (!predicate || (*predicate) (Vcharset_ascii)))
     {
       *charset = Vcharset_ascii;
@@ -707,7 +700,7 @@ filtered_itext_to_charset_codepoint_1 (const Ibyte *ptr,
   ASSERT_VALID_ITEXT (ptr);
   if (byte_ascii_p (*ptr)
       &&
-      !XPRECEDENCE_ARRAY (precarray)->has_overriding_ascii &&
+      !PRECEDENCE_ARRAY_ASCII_OVERRIDDEN (precarray, *ptr) &&
       (!predicate || (*predicate) (Vcharset_ascii))
       )
     {
