@@ -1153,14 +1153,6 @@ set_unicode_conversion (int code, Lisp_Object charset, int c1, int c2)
   /* This assert is needed because it is simply unimplemented. */
   text_checking_assert (!EQ (charset, Vcharset_composite));
 
-  if (old_code >= 0 && old_code <= 127)
-    {
-      assert (XCHARSET (charset)->number_of_ascii_mappings > 0);
-      XCHARSET (charset)->number_of_ascii_mappings--;
-    }
-  if (code >= 0 && code <= 127)
-    XCHARSET (charset)->number_of_ascii_mappings++;
-
 #ifdef SLEDGEHAMMER_CHECK_UNICODE
   sledgehammer_check_unicode_tables (charset);
 #endif
@@ -1530,20 +1522,51 @@ print_precedence_array (Lisp_Object obj, Lisp_Object printcharfun,
 
 /******************** Basic precedence-array functions *******************/
 
+static void
+clear_ascii_override_table (struct precedence_array *data)
+{
+  int code;
+
+  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+    data->ascii_override_owner[code] = -1;
+}
+
 Lisp_Object
 allocate_precedence_array (void)
 {
   Lisp_Object precedence_array = ALLOC_NORMAL_LISP_OBJECT (precedence_array);
   struct precedence_array *data = XPRECEDENCE_ARRAY (precedence_array);
+
   data->precdyn = Dynarr_new (Lisp_Object);
+  data->seen_ascii = 0;
+  clear_ascii_override_table (data);
   return precedence_array;
 }
 
 void
 reset_precedence_array (Lisp_Object precarray)
 {
-  Lisp_Object_dynarr *precdyn = XPRECEDENCE_ARRAY_DYNARR (precarray);
-  Dynarr_reset (precdyn);
+  struct precedence_array *data = XPRECEDENCE_ARRAY (precarray);
+
+  Dynarr_reset (data->precdyn);
+  data->seen_ascii = 0;
+  clear_ascii_override_table (data);
+}
+
+/* Return non-zero if a charset preceding ASCII maps any ASCII-range
+   codepoint.  The bulk-ASCII fast path can only skip whole runs when this
+   is zero. */
+
+int
+precedence_array_has_ascii_override (Lisp_Object precarray)
+{
+  struct precedence_array *data = XPRECEDENCE_ARRAY (precarray);
+  int code;
+
+  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+    if (data->ascii_override_owner[code] >= 0)
+      return 1;
+  return 0;
 }
 
 void
@@ -1564,15 +1587,27 @@ add_charset_to_precedence_array (Lisp_Object charset, Lisp_Object precarray)
   Lisp_Object_dynarr *precdyn = XPRECEDENCE_ARRAY_DYNARR (precarray);
   if (NILP (Fgethash (charset, Vprecedence_array_charsets_seen_hash, Qnil)))
     {
+      int index = Dynarr_length (precdyn);
       Dynarr_add (precdyn, charset);
       Fputhash (charset, Qt, Vprecedence_array_charsets_seen_hash);
-      /* Update the flags used to determine whether we can short-circuit
-	 ASCII conversion */
       if (EQ (charset, Vcharset_ascii))
 	precarr->seen_ascii = 1;
-      else if (XCHARSET (charset)->number_of_ascii_mappings > 0 &&
-	       !precarr->seen_ascii)
-	precarr->has_overriding_ascii = 1;
+      else if (!precarr->seen_ascii)
+	{
+	  /* This charset is higher-precedence than ASCII.  Record which
+	     ASCII-range codepoints it maps, so the short-circuit gates can
+	     ask about a specific codepoint instead of falling back for the
+	     whole range.  Querying the mapping loads the charset's Unicode
+	     table if it is still pending autoload. */
+	  int code;
+	  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+	    if (precarr->ascii_override_owner[code] < 0)
+	      {
+		int c1, c2;
+		if (unicode_to_one_charset_codepoint (code, charset, &c1, &c2))
+		  precarr->ascii_override_owner[code] = index;
+	      }
+	}
     }
 }
 
@@ -1974,15 +2009,18 @@ the current buffer.
   Lisp_Object bopa =
     decode_buffer_or_precedence_list (buffer_or_precedence_list);
   Lisp_Object precarray;
+  struct gcpro gcpro1;
 
   if (BUFFERP (bopa))
     {
       precarray = allocate_precedence_array ();
+      GCPRO1 (precarray);
       begin_precedence_array_generation ();
       filter_precedence_array (XBUFFER (bopa)->unicode_precedence_array,
 			       precarray, NULL);
       filter_precedence_array (Vdefault_unicode_precedence_array,
 			       precarray, NULL);
+      UNGCPRO;
     }
   else
     precarray = bopa;

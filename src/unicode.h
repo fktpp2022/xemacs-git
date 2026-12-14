@@ -27,6 +27,9 @@ Boston, MA 02111-1307, USA.  */
 /*                          Precedence arrays                           */
 /************************************************************************/
 
+/* Number of Unicode codepoints in the ASCII range (0x00-0x7F). */
+#define ASCII_OVERRIDE_TABLE_SIZE 0x80
+
 struct precedence_array
 {
   NORMAL_LISP_OBJECT_HEADER header;
@@ -36,11 +39,14 @@ struct precedence_array
   Lisp_Object_dynarr *precdyn;
   /* Have we seen ASCII yet? */
   unsigned int seen_ascii :1;
-  /* Does the precedence array have a charset that's higher-precedence than
-     ASCII and contains different mappings for any Unicode codepoints in
-     the ASCII range?  This flag and the preceding one are used to
-     determine whether we can short-circuit ASCII conversion */
-  unsigned int has_overriding_ascii :1;
+  /* Per-charset ASCII override table: for each Unicode codepoint in the
+     ASCII range, the index in precdyn of the first (highest-precedence)
+     charset mapping it, or -1 if no charset preceding ASCII maps it.
+     Lower-precedence mappers of the same codepoint are omitted: they can
+     never win the conversion, and the gate only needs to know that an
+     override exists.  The short-circuit gates use this to decide whether
+     a particular codepoint really is plain ASCII. */
+  int ascii_override_owner[ASCII_OVERRIDE_TABLE_SIZE];
 };
 
 DECLARE_LISP_OBJECT (precedence_array, struct precedence_array);
@@ -51,6 +57,11 @@ DECLARE_LISP_OBJECT (precedence_array, struct precedence_array);
 #define CONCHECK_PRECEDENCE_ARRAY(x) CONCHECK_RECORD (x, precedence_array)
 
 #define XPRECEDENCE_ARRAY_DYNARR(x) (XPRECEDENCE_ARRAY (x)->precdyn)
+
+/* Non-zero if CODE, an ASCII-range codepoint, is mapped by a charset that
+   precedes ASCII in the precedence list. */
+#define PRECEDENCE_ARRAY_ASCII_OVERRIDDEN(precarray, code) \
+  (XPRECEDENCE_ARRAY (precarray)->ascii_override_owner[(code)] >= 0)
 
 
 /************************************************************************/
