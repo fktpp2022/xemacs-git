@@ -493,7 +493,8 @@ filtered_unicode_to_charset_codepoint (int code,
 )
 {
   ASSERT_VALID_UNICODE_CODEPOINT (code);
-  if (code <= 0x7F && !PRECEDENCE_ARRAY_ASCII_OVERRIDDEN (precarray, code)
+  if (code < ASCII_OVERRIDE_TABLE_SIZE
+      && !PRECEDENCE_ARRAY_ASCII_OVERRIDDEN (precarray, code)
       && (!predicate || (*predicate) (Vcharset_ascii)))
     {
       *charset = Vcharset_ascii;

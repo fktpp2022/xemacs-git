@@ -6510,6 +6510,7 @@ void init_charset_unicode_tables (Lisp_Object charset);
 void free_charset_unicode_tables (Lisp_Object charset);
 Lisp_Object allocate_precedence_array (void);
 void reset_precedence_array (Lisp_Object precarray);
+int precedence_array_has_ascii_override (Lisp_Object precarray);
 void begin_precedence_array_generation (void);
 void add_charset_to_precedence_array (Lisp_Object charset,
 				     Lisp_Object preclist);

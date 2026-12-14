@@ -1522,18 +1522,24 @@ print_precedence_array (Lisp_Object obj, Lisp_Object printcharfun,
 
 /******************** Basic precedence-array functions *******************/
 
+static void
+clear_ascii_override_table (struct precedence_array *data)
+{
+  int code;
+
+  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+    data->ascii_override_owner[code] = -1;
+}
+
 Lisp_Object
 allocate_precedence_array (void)
 {
   Lisp_Object precedence_array = ALLOC_NORMAL_LISP_OBJECT (precedence_array);
   struct precedence_array *data = XPRECEDENCE_ARRAY (precedence_array);
-  int i;
 
   data->precdyn = Dynarr_new (Lisp_Object);
   data->seen_ascii = 0;
-  data->has_ascii_override = 0;
-  for (i = 0; i < ASCII_OVERRIDE_TABLE_SIZE; i++)
-    data->ascii_override_owner[i] = -1;
+  clear_ascii_override_table (data);
   return precedence_array;
 }
 
@@ -1541,13 +1547,26 @@ void
 reset_precedence_array (Lisp_Object precarray)
 {
   struct precedence_array *data = XPRECEDENCE_ARRAY (precarray);
-  int i;
 
   Dynarr_reset (data->precdyn);
   data->seen_ascii = 0;
-  data->has_ascii_override = 0;
-  for (i = 0; i < ASCII_OVERRIDE_TABLE_SIZE; i++)
-    data->ascii_override_owner[i] = -1;
+  clear_ascii_override_table (data);
+}
+
+/* Return non-zero if a charset preceding ASCII maps any ASCII-range
+   codepoint.  The bulk-ASCII fast path can only skip whole runs when this
+   is zero. */
+
+int
+precedence_array_has_ascii_override (Lisp_Object precarray)
+{
+  struct precedence_array *data = XPRECEDENCE_ARRAY (precarray);
+  int code;
+
+  for (code = 0; code < ASCII_OVERRIDE_TABLE_SIZE; code++)
+    if (data->ascii_override_owner[code] >= 0)
+      return 1;
+  return 0;
 }
 
 void
@@ -1586,10 +1605,7 @@ add_charset_to_precedence_array (Lisp_Object charset, Lisp_Object precarray)
 	      {
 		int c1, c2;
 		if (unicode_to_one_charset_codepoint (code, charset, &c1, &c2))
-		  {
-		    precarr->ascii_override_owner[code] = index;
-		    precarr->has_ascii_override = 1;
-		  }
+		  precarr->ascii_override_owner[code] = index;
 	      }
 	}
     }
@@ -1993,15 +2009,18 @@ the current buffer.
   Lisp_Object bopa =
     decode_buffer_or_precedence_list (buffer_or_precedence_list);
   Lisp_Object precarray;
+  struct gcpro gcpro1;
 
   if (BUFFERP (bopa))
     {
       precarray = allocate_precedence_array ();
+      GCPRO1 (precarray);
       begin_precedence_array_generation ();
       filter_precedence_array (XBUFFER (bopa)->unicode_precedence_array,
 			       precarray, NULL);
       filter_precedence_array (Vdefault_unicode_precedence_array,
 			       precarray, NULL);
+      UNGCPRO;
     }
   else
     precarray = bopa;

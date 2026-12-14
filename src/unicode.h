@@ -39,15 +39,13 @@ struct precedence_array
   Lisp_Object_dynarr *precdyn;
   /* Have we seen ASCII yet? */
   unsigned int seen_ascii :1;
-  /* Set when a charset preceding ASCII in the list maps at least one
-     ASCII-range codepoint.  The bulk-ASCII fast path in multibyte
-     decoding can only skip whole runs when this is clear. */
-  unsigned int has_ascii_override :1;
   /* Per-charset ASCII override table: for each Unicode codepoint in the
      ASCII range, the index in precdyn of the first (highest-precedence)
      charset mapping it, or -1 if no charset preceding ASCII maps it.
-     The short-circuit gates use this to decide whether a particular
-     codepoint really is plain ASCII. */
+     Lower-precedence mappers of the same codepoint are omitted: they can
+     never win the conversion, and the gate only needs to know that an
+     override exists.  The short-circuit gates use this to decide whether
+     a particular codepoint really is plain ASCII. */
   int ascii_override_owner[ASCII_OVERRIDE_TABLE_SIZE];
 };
 

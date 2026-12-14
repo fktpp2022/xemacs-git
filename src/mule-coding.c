@@ -270,7 +270,7 @@ multibyte_decode (struct coding_stream *str, const UExtbyte *src,
   /* Legacy charset-table fallback for encodings ICU does not ship. */
   Lisp_Object precarr = XCODING_SYSTEM_MBCS_CHARSET_PRECEDENCE (str->codesys);
   Boolint skip_ascii_p = XPRECEDENCE_ARRAY (precarr)->seen_ascii
-    && !XPRECEDENCE_ARRAY (precarr)->has_ascii_override;
+    && !precedence_array_has_ascii_override (precarr);
 
   while (n > 0)
     {
