@@ -30,7 +30,8 @@ array is built while the table is still pending." )
   "Check ASCII overrides against a lazily-loaded higher-precedence charset."
   ;; Build the precedence array before touching the charset's Unicode table.
   (let ((override-first (list unicode-precedence-tests-charset 'ascii))
-	(ascii-first (list 'ascii unicode-precedence-tests-charset)))
+	(ascii-first (list 'ascii unicode-precedence-tests-charset))
+	(no-ascii (list unicode-precedence-tests-charset)))
     (Assert (equal (unicode-to-charset-codepoint 65 override-first)
 		   (list unicode-precedence-tests-charset 65))
 	    "higher-precedence charset overrides mapped ASCII codepoint")
@@ -39,6 +40,17 @@ array is built while the table is still pending." )
 	    "unmapped ASCII codepoint falls through to ascii")
     (Assert (equal (unicode-to-charset-codepoint 65 ascii-first)
 		   '(ascii 65))
-	    "ascii higher in the list wins the ASCII codepoint")))
+	    "ascii higher in the list wins the ASCII codepoint")
+    ;; The gate asks about the codepoint, not about the list: a codepoint
+    ;; no listed charset claims still takes the ASCII fast path, whether
+    ;; or not `ascii' itself is listed.
+    (Assert (equal (unicode-to-charset-codepoint 65 no-ascii)
+		   (list unicode-precedence-tests-charset 65))
+	    "higher-precedence charset overrides mapped ASCII codepoint
+without ascii in the list")
+    (Assert (equal (unicode-to-charset-codepoint 32 no-ascii)
+		   '(ascii 32))
+	    "unclaimed ASCII codepoint falls back to ascii without ascii
+in the list")))
 
 (unicode-precedence-tests)
