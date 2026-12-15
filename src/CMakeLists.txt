@@ -727,9 +727,8 @@ add_custom_command(TARGET xemacs-core POST_BUILD
 )
 
 function(xemacs_enable_module_exports target)
-  if(XEMACS_WITH_MODULES AND NOT WIN32)
-    # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
-    # executable's dynamic symbol table, so the host must export them.
+  if(HAVE_MODULES)
+    # Export core symbols to dlopen'd modules (see docs/agents/modules.md).
     set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
   endif()
 endfunction()

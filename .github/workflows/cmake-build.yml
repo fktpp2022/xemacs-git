@@ -28,5 +28,5 @@ jobs:
       - name: Build
         run: cmake --build build -j"$(nproc)"
 
-      - name: Module smoke test
+      - name: Module load test
         run: ctest --test-dir build --output-on-failure -R '^module-tests$'

@@ -14,7 +14,7 @@ How the CMake build compiles and loads the `modules/*/*.c` dynamic modules.
 - The init flow runs `lisp/make-docfile.el` in `-E` mode to collect
   `CDOCSUBR`/`CDOCSYM` docstrings. `lisp/ellcc.el` reads configuration through
   `lisp/config.el`, so CMake writes a minimal `build/lib-src/config.values` at
-  configure time.
+  configure time and installs it in the documentation directory.
 - CMake compiles modules with `HAVE_CONFIG_H`, `EMACS_MODULE`,
   `XEMACS_MODULE`, `xemacs`, and `emacs`, matching `ellcc`; the module macros
   in `src/emodules.h` depend on `EMACS_MODULE`.
@@ -24,9 +24,8 @@ How the CMake build compiles and loads the `modules/*/*.c` dynamic modules.
 `dlopen` resolves a module's core imports (`Qstringp`, `Fprovide`, ...) from
 the running executable's dynamic symbol table. The host must therefore export
 its symbols. `src/CMakeLists.txt` sets `ENABLE_EXPORTS ON` for `xemacs` and
-`temacs` when `XEMACS_WITH_MODULES` is on and the platform is not Windows
-(`-rdynamic` on ELF, the Darwin equivalent). Without it, loading fails with
-`undefined symbol: Qstringp`.
+`temacs` when `HAVE_MODULES` is on (`-rdynamic` on ELF, the Darwin
+equivalent). Without it, loading fails with `undefined symbol: Qstringp`.
 
 ## Build ordering
 

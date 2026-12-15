@@ -1,4 +1,4 @@
-;;; module-tests.el --- Smoke tests for dynamic module loading
+;;; module-tests.el --- Tests for dynamic module loading
 
 ;; Copyright (C) 2026 Free Software Foundation, Inc.
 
@@ -19,10 +19,8 @@
 
 ;;; Commentary:
 
-;; A built module must export its emodule_* init symbols and its core
-;; imports must resolve against the running xemacs executable.  The build
-;; tree's dumped image points module-load-path at build/modules, while CMake
-;; puts module libraries in build/lib, so include that directory explicitly.
+;; Load every module CMake built and exercise the exported functions.
+;; Module libraries live in build/lib; see docs/agents/modules.md.
 
 ;;; Code:
 
@@ -35,17 +33,21 @@
        (push (file-name-directory load-file-name) load-path))
      (require 'test-harness))))
 
-(let ((module-load-path
-       (cons (expand-file-name "../lib" invocation-directory)
-             module-load-path)))
-  (load-module "base64")
+(let* ((module-load-path
+        (cons (expand-file-name "../lib" invocation-directory)
+              module-load-path))
+       (modules (split-string-by-char
+                 (or (getenv "XEMACS_TEST_MODULES") "base64") ?,)))
+  (Assert (member "base64" modules))
+  (dolist (module modules)
+    (unless (equal module "")
+      (load-module module)))
+
   (Assert (equal (base64-encode "hello") "aGVsbG8="))
   (Assert (equal (base64-decode "aGVsbG8=") "hello"))
   (Assert (stringp (documentation 'base64-encode)))
 
-  ;; zlib is optional (built only when HAVE_ZLIB).
-  (when (locate-file "zlib" module-load-path module-extensions)
-    (load-module "zlib")
+  (when (member "zlib" modules)
     (Assert (fboundp 'compress))
     (Assert (fboundp 'decompress))))
 
