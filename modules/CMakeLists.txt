@@ -1,26 +1,9 @@
-set(MODULES
-  base64
-  zlib
-)
-
-if(HAVE_LDAP)
-  list(APPEND MODULES ldap)
-endif()
-
-if(HAVE_POSTGRESQL)
-  list(APPEND MODULES postgresql)
-endif()
-
-if(HAVE_CANNA)
-  list(APPEND MODULES canna)
-endif()
-
 # On Darwin, dynamically loaded modules are linked as bundles whose undefined
 # symbols (intern, signal_error, Qnil, defsubr, ...) are resolved against the
 # running xemacs executable at load time.  This mirrors autoconf:
 #   aclocal.m4 lines 246-248: xcldf='-bundle', xldf='-bundle -bundle_loader ../../src/xemacs'
-# and the -rdynamic on the xemacs binary itself is applied in src/CMakeLists.txt
-# (matching configure.ac line 3594: XE_APPEND(-rdynamic, start_flags)).
+# and the symbol export on the xemacs binary itself is applied in
+# src/CMakeLists.txt via ENABLE_EXPORTS.
 function(xemacs_apply_darwin_bundle_loader target)
   if(APPLE)
     target_link_options(${target} PRIVATE
@@ -32,160 +15,90 @@ function(xemacs_apply_darwin_bundle_loader target)
   endif()
 endfunction()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/base64/base64.c")
-  add_library(base64 MODULE
-    base64/base64.c
+# Generate the module init file (emodule_* metadata, docs_of_*, coding) with
+# the canonical ellcc --mode=init flow, then build the module from it.
+function(xemacs_add_module target src modname modver modtitle)
+  set(init_c "${CMAKE_CURRENT_BINARY_DIR}/${modname}_i.c")
+
+  add_custom_command(
+    OUTPUT "${init_c}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
+            "${CMAKE_BINARY_DIR}/lib-src/config.values"
+    COMMAND ${CMAKE_COMMAND} -E env "XEMACS_SOURCE_DIRECTORY=${CMAKE_SOURCE_DIR}"
+      "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
+      -no-packages -no-configured-paths -batch
+      --script "${CMAKE_BINARY_DIR}/lisp/ellcc.elc" --
+      "--mode=init" "--mod-output=${init_c}"
+      "--mod-name=${modname}" "--mod-version=${modver}"
+      "--mod-title=${modtitle}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
+    COMMENT "Generating module init for ${modname}"
+    VERBATIM
   )
 
-  target_include_directories(base64 PRIVATE
+  add_library(${target} MODULE
+    "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
+    "${init_c}"
+  )
+
+  # Needs the built xemacs, compiled ellcc.elc, early-compiled
+  # make-docfile.elc, and module autoloads, all ready after build-all.
+  add_dependencies(${target} build-all)
+
+  target_include_directories(${target} PRIVATE
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_BINARY_DIR}/src"
   )
 
-  target_compile_definitions(base64 PRIVATE
+  # Match the defines ellcc uses when compiling modules.
+  target_compile_definitions(${target} PRIVATE
     HAVE_CONFIG_H
+    EMACS_MODULE
+    XEMACS_MODULE
+    xemacs
     emacs
   )
 
-  set_target_properties(base64 PROPERTIES
+  set_target_properties(${target} PROPERTIES
     PREFIX ""
-    OUTPUT_NAME "base64"
+    OUTPUT_NAME "${modname}"
   )
 
-  xemacs_apply_darwin_bundle_loader(base64)
+  xemacs_apply_darwin_bundle_loader(${target})
 
-  install(TARGETS base64
+  install(TARGETS ${target}
     LIBRARY DESTINATION ${INST_MODULEDIR}
     COMPONENT Libraries
   )
+endfunction()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/base64/base64.c")
+  xemacs_add_module(base64 base64/base64.c
+    base64 1.0.0 "Encode objects in Base 64")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zlib/zlib.c" AND HAVE_ZLIB)
-  add_library(zlib MODULE
-    zlib/zlib.c
-  )
-
-  target_include_directories(zlib PRIVATE
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_BINARY_DIR}/src"
-  )
-
-  target_compile_definitions(zlib PRIVATE
-    HAVE_CONFIG_H
-    emacs
-  )
-
-  target_link_libraries(zlib PRIVATE
-    ${ZLIB_LIBRARIES}
-  )
-
-  set_target_properties(zlib PROPERTIES
-    PREFIX ""
-    OUTPUT_NAME "zlib"
-  )
-
-  xemacs_apply_darwin_bundle_loader(zlib)
-
-  install(TARGETS zlib
-    LIBRARY DESTINATION ${INST_MODULEDIR}
-    COMPONENT Libraries
-  )
+  xemacs_add_module(zlib zlib/zlib.c
+    zlib 1.0.4 "ZLIB compression library interface")
+  target_link_libraries(zlib PRIVATE ${ZLIB_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ldap/eldap.c" AND HAVE_LDAP)
-  add_library(ldap MODULE
-    ldap/eldap.c
-  )
-
-  target_include_directories(ldap PRIVATE
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_BINARY_DIR}/src"
-  )
-
-  target_compile_definitions(ldap PRIVATE
-    HAVE_CONFIG_H
-    emacs
-  )
-
-  target_link_libraries(ldap PRIVATE
-    ${LDAP_LIBRARIES}
-  )
-
-  set_target_properties(ldap PROPERTIES
-    PREFIX ""
-    OUTPUT_NAME "ldap"
-  )
-
-  xemacs_apply_darwin_bundle_loader(ldap)
-
-  install(TARGETS ldap
-    LIBRARY DESTINATION ${INST_MODULEDIR}
-    COMPONENT Libraries
-  )
+  xemacs_add_module(ldap ldap/eldap.c
+    eldap 1.0.0 "LDAP Client Interface for XEmacs")
+  target_link_libraries(ldap PRIVATE ${LDAP_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/postgresql/postgresql.c" AND HAVE_POSTGRESQL)
-  add_library(postgresql MODULE
-    postgresql/postgresql.c
-  )
-
-  target_include_directories(postgresql PRIVATE
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_BINARY_DIR}/src"
-  )
-
-  target_compile_definitions(postgresql PRIVATE
-    HAVE_CONFIG_H
-    emacs
-  )
-
-  target_link_libraries(postgresql PRIVATE
-    ${PostgreSQL_LIBRARIES}
-  )
-
-  set_target_properties(postgresql PROPERTIES
-    PREFIX ""
-    OUTPUT_NAME "postgresql"
-  )
-
-  xemacs_apply_darwin_bundle_loader(postgresql)
-
-  install(TARGETS postgresql
-    LIBRARY DESTINATION ${INST_MODULEDIR}
-    COMPONENT Libraries
-  )
+  xemacs_add_module(postgresql postgresql/postgresql.c
+    postgresql 1.0.0 "PostgreSQL Client Interface for XEmacs")
+  target_link_libraries(postgresql PRIVATE ${PostgreSQL_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/canna/canna_api.c" AND HAVE_CANNA)
-  add_library(canna MODULE
-    canna/canna_api.c
-  )
-
-  target_include_directories(canna PRIVATE
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_BINARY_DIR}/src"
-  )
-
-  target_compile_definitions(canna PRIVATE
-    HAVE_CONFIG_H
-    emacs
-  )
-
-  target_link_libraries(canna PRIVATE
-    ${CANNA_LIBRARIES}
-  )
-
-  set_target_properties(canna PROPERTIES
-    PREFIX ""
-    OUTPUT_NAME "canna"
-  )
-
-  xemacs_apply_darwin_bundle_loader(canna)
-
-  install(TARGETS canna
-    LIBRARY DESTINATION ${INST_MODULEDIR}
-    COMPONENT Libraries
-  )
+  xemacs_add_module(canna canna/canna_api.c
+    canna_api 0.5.0 "Module wrapping Canna libraries for XEmacs")
+  target_link_libraries(canna PRIVATE ${CANNA_LIBRARIES})
 endif()
 
 # Module autoloads (generated during build)

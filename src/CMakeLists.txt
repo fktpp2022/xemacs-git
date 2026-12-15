@@ -757,10 +757,10 @@ if(NOT WIN32)
     ${XEMACS_LINK_LIBRARIES}
   )
 
-  if(APPLE)
-    # Match autoconf: expose core symbols to modules via -rdynamic on Darwin.
-    # (configure.ac line 3594: XE_APPEND(-rdynamic, start_flags))
-    target_link_options(temacs PRIVATE "-rdynamic")
+  if(XEMACS_WITH_MODULES AND NOT WIN32)
+    # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
+    # executable's dynamic symbol table, so the host must export them.
+    set_target_properties(temacs PROPERTIES ENABLE_EXPORTS ON)
   endif()
 
   if(HAVE_X_WINDOWS)
@@ -789,10 +789,10 @@ target_link_libraries(xemacs PRIVATE
   ${XEMACS_LINK_LIBRARIES}
 )
 
-if(APPLE)
-  # Match autoconf: expose core symbols to modules via -rdynamic on Darwin.
-  # (configure.ac line 3594: XE_APPEND(-rdynamic, start_flags))
-  target_link_options(xemacs PRIVATE "-rdynamic")
+if(XEMACS_WITH_MODULES AND NOT WIN32)
+  # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
+  # executable's dynamic symbol table, so the host must export them.
+  set_target_properties(xemacs PROPERTIES ENABLE_EXPORTS ON)
 endif()
 
 if(HAVE_X_WINDOWS)
