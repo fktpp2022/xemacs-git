@@ -14,6 +14,9 @@ set(XEMACS_TEST_COMMAND
 # automated/*.el registers itself on the next build instead of staying
 # invisible to ctest until someone remembers to reconfigure.
 file(GLOB TEST_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/automated/*.el")
+if(NOT HAVE_MODULES OR NOT TARGET xemacs-modules)
+  list(FILTER TEST_FILES EXCLUDE REGEX "/module-tests\\.el$")
+endif()
 list(SORT TEST_FILES)
 
 foreach(test_file ${TEST_FILES})
@@ -50,6 +53,22 @@ add_test(NAME xemacs_build_fixture
 set_tests_properties(xemacs_build_fixture PROPERTIES
   TIMEOUT 1800
   FIXTURES_SETUP xemacs_build)
+
+if(HAVE_MODULES AND TARGET xemacs-modules)
+  # Pass built module names comma-separated to module-tests.el.
+  get_property(_module_names GLOBAL PROPERTY XEMACS_MODULE_TARGETS)
+  string(REPLACE ";" "," _module_names_csv "${_module_names}")
+  add_test(NAME xemacs_modules_fixture
+    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}"
+      --target xemacs-modules)
+  set_tests_properties(xemacs_modules_fixture PROPERTIES
+    TIMEOUT 1800
+    FIXTURES_SETUP xemacs_modules
+    FIXTURES_REQUIRED xemacs_build)
+  set_tests_properties(module-tests PROPERTIES
+    FIXTURES_REQUIRED xemacs_modules
+    ENVIRONMENT "XEMACS_TEST_MODULES=${_module_names_csv}")
+endif()
 
 # The GUI gates drive a live frame, so they are labelled `gui' and run through
 # a driver that reports SKIP when no display is reachable: without one XEmacs

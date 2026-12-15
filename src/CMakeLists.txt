@@ -726,6 +726,13 @@ add_custom_command(TARGET xemacs-core POST_BUILD
   COMMENT "Creating .o symlinks for make-docfile"
 )
 
+function(xemacs_enable_module_exports target)
+  if(HAVE_MODULES)
+    # Export core symbols to dlopen'd modules (see docs/agents/modules.md).
+    set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+  endif()
+endfunction()
+
 if(NOT WIN32)
   # Generate a unique dump_id at configure time (matches autoconf's make-dump-id)
   string(RANDOM LENGTH 8 ALPHABET "0123456789abcdef" _dump_id_hex)
@@ -757,11 +764,7 @@ if(NOT WIN32)
     ${XEMACS_LINK_LIBRARIES}
   )
 
-  if(APPLE)
-    # Match autoconf: expose core symbols to modules via -rdynamic on Darwin.
-    # (configure.ac line 3594: XE_APPEND(-rdynamic, start_flags))
-    target_link_options(temacs PRIVATE "-rdynamic")
-  endif()
+  xemacs_enable_module_exports(temacs)
 
   if(HAVE_X_WINDOWS)
     target_link_libraries(temacs PRIVATE lw)
@@ -789,11 +792,7 @@ target_link_libraries(xemacs PRIVATE
   ${XEMACS_LINK_LIBRARIES}
 )
 
-if(APPLE)
-  # Match autoconf: expose core symbols to modules via -rdynamic on Darwin.
-  # (configure.ac line 3594: XE_APPEND(-rdynamic, start_flags))
-  target_link_options(xemacs PRIVATE "-rdynamic")
-endif()
+xemacs_enable_module_exports(xemacs)
 
 if(HAVE_X_WINDOWS)
   target_link_libraries(xemacs PRIVATE lw)

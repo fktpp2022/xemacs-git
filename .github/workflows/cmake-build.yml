@@ -1,0 +1,32 @@
+name: CMake build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texinfo \
+            libicu-dev libcurl4-openssl-dev \
+            libx11-dev libxt-dev libxmu-dev libxpm-dev libxft-dev \
+            libfontconfig1-dev libfreetype-dev \
+            libpng-dev libjpeg-dev libtiff-dev libgif-dev \
+            libncurses-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Module load test
+        run: ctest --test-dir build --output-on-failure -R '^module-tests$'
