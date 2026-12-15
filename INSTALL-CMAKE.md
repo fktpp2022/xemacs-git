@@ -263,12 +263,8 @@ cmake -DXEMACS_WITH_POSTGRESQL=ON ..
 The internal text representation is Unicode-internal (UTF-8) and is not
 selectable: the legacy Mule representation, the CCL conversion layer and
 the composite-character support were retired along with the build switch
-that used to select them (ADR 0006).
-
-```bash
-# Enable MULE (multilingual extension) support (default: ON)
-cmake -DXEMACS_WITH_MULE=ON ..
-```
+that used to select them (ADR 0006). Multilingual (MULE) support is
+always enabled and is not a build option.
 
 #### Input Method Options
 

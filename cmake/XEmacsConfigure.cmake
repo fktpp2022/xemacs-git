@@ -387,9 +387,8 @@ if(XEMACS_WITH_TTY)
 endif()
 
 # --- MULE ---
-if(XEMACS_WITH_MULE)
-  message(STATUS "MULE (multilingual extension) support: enabled")
-endif()
+# MULE support is always enabled; the option was removed by ticket 221.
+message(STATUS "MULE (multilingual extension) support: enabled")
 
 # --- Internal text representation ---
 # The internal text representation is always unicode-internal (UTF-8,

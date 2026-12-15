@@ -103,9 +103,6 @@ endif()
 if(HAVE_SCROLLBARS)
   string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-scrollbars=${XEMACS_WITH_SCROLLBARS_TYPE}'")
 endif()
-if(XEMACS_WITH_MULE)
-  string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-mule'")
-endif()
 
 add_test(
   NAME config-options-truthful
@@ -116,7 +113,7 @@ add_test(
 set_tests_properties(config-options-truthful PROPERTIES
   TIMEOUT 120
   PASS_REGULAR_EXPRESSION "${EXPECTED_CONFIG_OPTIONS}"
-  FAIL_REGULAR_EXPRESSION "--with-widgets|--with-dialogs"
+  FAIL_REGULAR_EXPRESSION "--with-mule|--with-widgets|--with-dialogs"
   FIXTURES_REQUIRED xemacs_build
 )
 
