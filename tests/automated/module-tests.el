@@ -19,8 +19,9 @@
 
 ;;; Commentary:
 
-;; Load every module CMake built and exercise the exported functions.
-;; Module libraries live in build/lib; see docs/agents/modules.md.
+;; Load every module CMake built, assert each provides its feature, and
+;; exercise the base64/zlib functions.  Module libraries live in build/lib;
+;; see docs/agents/modules.md.
 
 ;;; Code:
 
@@ -41,7 +42,10 @@
   (Assert (member "base64" modules))
   (dolist (module modules)
     (unless (equal module "")
-      (load-module module)))
+      (load-module module)
+      (Assert (featurep (if (equal module "canna_api")
+                            'CANNA
+                          (intern module))))))
 
   (Assert (equal (base64-encode "hello") "aGVsbG8="))
   (Assert (equal (base64-decode "aGVsbG8=") "hello"))

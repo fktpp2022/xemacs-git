@@ -202,6 +202,10 @@ file(WRITE "${CMAKE_BINARY_DIR}/lib-src/config.values"
   "XEMACS_CC \"${CMAKE_C_COMPILER}\"\n"
   "blddir \"${CMAKE_BINARY_DIR}\"\n"
 )
+install(FILES "${CMAKE_BINARY_DIR}/lib-src/config.values"
+  DESTINATION ${INST_DOCDIR}
+  COMPONENT Documentation
+)
 
 if(HAVE_MODULES)
   add_subdirectory(modules)
@@ -284,12 +288,7 @@ if(XEMACS_INSTALL_DOC)
     COMPONENT Documentation
     RENAME "Installation"
   )
-  install(FILES
-    "${CMAKE_BINARY_DIR}/lib-src/config.values"
-    DESTINATION ${INST_DOCDIR}
-    COMPONENT Documentation
-  )
-  
+
   if(EXISTS "${CMAKE_SOURCE_DIR}/INSTALL")
     install(FILES
       "${CMAKE_SOURCE_DIR}/INSTALL"
