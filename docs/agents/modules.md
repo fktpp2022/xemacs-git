@@ -13,7 +13,8 @@ How the CMake build compiles and loads the `modules/*/*.c` dynamic modules.
   (`Invalid dynamic module: Missing symbol`).
 - The init flow runs `lisp/make-docfile.el` in `-E` mode to collect
   `CDOCSUBR`/`CDOCSYM` docstrings. `lisp/ellcc.el` reads configuration through
-  `lisp/config.el`, so CMake writes a minimal `build/lib-src/config.values`.
+  `lisp/config.el`, so CMake writes a minimal `build/lib-src/config.values` at
+  configure time.
 - CMake compiles modules with `HAVE_CONFIG_H`, `EMACS_MODULE`,
   `XEMACS_MODULE`, `xemacs`, and `emacs`, matching `ellcc`; the module macros
   in `src/emodules.h` depend on `EMACS_MODULE`.

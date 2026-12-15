@@ -17,27 +17,33 @@ endfunction()
 
 # Generate the module init file (emodule_* metadata, docs_of_*, coding) with
 # the canonical ellcc --mode=init flow, then build the module from it.
-function(xemacs_add_module target src modname modver modtitle)
-  set(init_c "${CMAKE_CURRENT_BINARY_DIR}/${modname}_i.c")
+function(xemacs_add_module target)
+  cmake_parse_arguments(MOD "" "SRC;NAME;VERSION;TITLE" "" ${ARGN})
+  if(NOT MOD_SRC OR NOT MOD_NAME OR NOT MOD_VERSION OR NOT MOD_TITLE)
+    message(FATAL_ERROR
+      "xemacs_add_module(${target}) requires SRC, NAME, VERSION and TITLE")
+  endif()
+
+  set(init_c "${CMAKE_CURRENT_BINARY_DIR}/${MOD_NAME}_i.c")
 
   add_custom_command(
     OUTPUT "${init_c}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${MOD_SRC}"
             "${CMAKE_BINARY_DIR}/lib-src/config.values"
     COMMAND ${CMAKE_COMMAND} -E env "XEMACS_SOURCE_DIRECTORY=${CMAKE_SOURCE_DIR}"
       "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
       -no-packages -no-configured-paths -batch
       --script "${CMAKE_BINARY_DIR}/lisp/ellcc.elc" --
       "--mode=init" "--mod-output=${init_c}"
-      "--mod-name=${modname}" "--mod-version=${modver}"
-      "--mod-title=${modtitle}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
-    COMMENT "Generating module init for ${modname}"
+      "--mod-name=${MOD_NAME}" "--mod-version=${MOD_VERSION}"
+      "--mod-title=${MOD_TITLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${MOD_SRC}"
+    COMMENT "Generating module init for ${MOD_NAME}"
     VERBATIM
   )
 
   add_library(${target} MODULE
-    "${CMAKE_CURRENT_SOURCE_DIR}/${src}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/${MOD_SRC}"
     "${init_c}"
   )
 
@@ -61,7 +67,7 @@ function(xemacs_add_module target src modname modver modtitle)
 
   set_target_properties(${target} PROPERTIES
     PREFIX ""
-    OUTPUT_NAME "${modname}"
+    OUTPUT_NAME "${MOD_NAME}"
   )
 
   xemacs_apply_darwin_bundle_loader(${target})
@@ -73,31 +79,46 @@ function(xemacs_add_module target src modname modver modtitle)
 endfunction()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/base64/base64.c")
-  xemacs_add_module(base64 base64/base64.c
-    base64 1.0.0 "Encode objects in Base 64")
+  xemacs_add_module(base64
+    SRC base64/base64.c
+    NAME base64
+    VERSION 1.0.0
+    TITLE "Encode objects in Base 64")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zlib/zlib.c" AND HAVE_ZLIB)
-  xemacs_add_module(zlib zlib/zlib.c
-    zlib 1.0.4 "ZLIB compression library interface")
+  xemacs_add_module(zlib
+    SRC zlib/zlib.c
+    NAME zlib
+    VERSION 1.0.4
+    TITLE "ZLIB compression library interface")
   target_link_libraries(zlib PRIVATE ${ZLIB_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ldap/eldap.c" AND HAVE_LDAP)
-  xemacs_add_module(ldap ldap/eldap.c
-    eldap 1.0.0 "LDAP Client Interface for XEmacs")
+  xemacs_add_module(ldap
+    SRC ldap/eldap.c
+    NAME eldap
+    VERSION 1.0.0
+    TITLE "LDAP Client Interface for XEmacs")
   target_link_libraries(ldap PRIVATE ${LDAP_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/postgresql/postgresql.c" AND HAVE_POSTGRESQL)
-  xemacs_add_module(postgresql postgresql/postgresql.c
-    postgresql 1.0.0 "PostgreSQL Client Interface for XEmacs")
+  xemacs_add_module(postgresql
+    SRC postgresql/postgresql.c
+    NAME postgresql
+    VERSION 1.0.0
+    TITLE "PostgreSQL Client Interface for XEmacs")
   target_link_libraries(postgresql PRIVATE ${PostgreSQL_LIBRARIES})
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/canna/canna_api.c" AND HAVE_CANNA)
-  xemacs_add_module(canna canna/canna_api.c
-    canna_api 0.5.0 "Module wrapping Canna libraries for XEmacs")
+  xemacs_add_module(canna
+    SRC canna/canna_api.c
+    NAME canna_api
+    VERSION 0.5.0
+    TITLE "Module wrapping Canna libraries for XEmacs")
   target_link_libraries(canna PRIVATE ${CANNA_LIBRARIES})
 endif()
 

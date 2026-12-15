@@ -726,6 +726,14 @@ add_custom_command(TARGET xemacs-core POST_BUILD
   COMMENT "Creating .o symlinks for make-docfile"
 )
 
+function(xemacs_enable_module_exports target)
+  if(XEMACS_WITH_MODULES AND NOT WIN32)
+    # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
+    # executable's dynamic symbol table, so the host must export them.
+    set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+  endif()
+endfunction()
+
 if(NOT WIN32)
   # Generate a unique dump_id at configure time (matches autoconf's make-dump-id)
   string(RANDOM LENGTH 8 ALPHABET "0123456789abcdef" _dump_id_hex)
@@ -757,11 +765,7 @@ if(NOT WIN32)
     ${XEMACS_LINK_LIBRARIES}
   )
 
-  if(XEMACS_WITH_MODULES AND NOT WIN32)
-    # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
-    # executable's dynamic symbol table, so the host must export them.
-    set_target_properties(temacs PROPERTIES ENABLE_EXPORTS ON)
-  endif()
+  xemacs_enable_module_exports(temacs)
 
   if(HAVE_X_WINDOWS)
     target_link_libraries(temacs PRIVATE lw)
@@ -789,11 +793,7 @@ target_link_libraries(xemacs PRIVATE
   ${XEMACS_LINK_LIBRARIES}
 )
 
-if(XEMACS_WITH_MODULES AND NOT WIN32)
-  # Dynamic modules resolve core symbols (Qstringp, Fprovide, ...) from the
-  # executable's dynamic symbol table, so the host must export them.
-  set_target_properties(xemacs PROPERTIES ENABLE_EXPORTS ON)
-endif()
+xemacs_enable_module_exports(xemacs)
 
 if(HAVE_X_WINDOWS)
   target_link_libraries(xemacs PRIVATE lw)

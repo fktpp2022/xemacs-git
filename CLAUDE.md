@@ -38,10 +38,7 @@ Tests are integrated with CTest.
 - `lwlib/`: Widget library for the GUI.
 - `modules/`: Dynamic modules.
 - `tests/automated/`: The automated test suite.
-- `docs/adr/`: Architecture Decision Records (refer to these for the "why" behind design choices).
-- `GLOSSARY.md`: Domain-specific vocabulary for the project's current focus (e.g., ELPA, font configuration).
 
 ### Key Technical Constraints
-- **GC Rooting (C)**: When creating Lisp objects in C, they must be rooted using `NGCDECL1`/`NGCPRO1` (or `GCPRO1_ARRAY`) to prevent the Garbage Collector from sweeping them before they are stored in a rooted structure.
-- **Bytecode Parity**: VM opcodes mirroring Lisp subrs (e.g., `Bvarset` vs `Fset`) must implement the same semantic guards (like `LEXBIND_ENV_ACTIVE_P`) to ensure consistency between interpreted and compiled code.
+- **C/VM rules**: follow `CODING_STANDARDS.md` for GC rooting and bytecode parity.
 - **Lisp Pipeline**: Be aware that the `xemacs` target skips the Lisp pipeline. If you edit `.el` files, you must run the `dump` target or a full build to see changes in the dumped binary.

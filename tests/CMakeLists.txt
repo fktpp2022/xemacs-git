@@ -14,6 +14,9 @@ set(XEMACS_TEST_COMMAND
 # automated/*.el registers itself on the next build instead of staying
 # invisible to ctest until someone remembers to reconfigure.
 file(GLOB TEST_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/automated/*.el")
+if(NOT XEMACS_WITH_MODULES)
+  list(FILTER TEST_FILES EXCLUDE REGEX "/module-tests\\.el$")
+endif()
 list(SORT TEST_FILES)
 
 foreach(test_file ${TEST_FILES})

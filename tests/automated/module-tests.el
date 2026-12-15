@@ -43,8 +43,10 @@
   (Assert (equal (base64-decode "aGVsbG8=") "hello"))
   (Assert (stringp (documentation 'base64-encode)))
 
-  (load-module "zlib")
-  (Assert (fboundp 'compress))
-  (Assert (fboundp 'decompress)))
+  ;; zlib is optional (built only when HAVE_ZLIB).
+  (when (locate-file "zlib" module-load-path module-extensions)
+    (load-module "zlib")
+    (Assert (fboundp 'compress))
+    (Assert (fboundp 'decompress))))
 
 ;;; module-tests.el ends here
