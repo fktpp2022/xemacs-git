@@ -46,7 +46,7 @@ set_tests_properties(elpa-live-tests PROPERTIES
 # test above carries FAIL_REGULAR_EXPRESSION "FAIL:|aborted" so ctest fails
 # on the harness's own failure markers rather than trusting exit status.
 add_test(NAME xemacs_build_fixture
-  COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target build-all)
+  COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target all)
 set_tests_properties(xemacs_build_fixture PROPERTIES
   TIMEOUT 1800
   FIXTURES_SETUP xemacs_build)

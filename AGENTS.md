@@ -20,6 +20,10 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
 Driving a GUI XEmacs from a script -- a `-l` probe, or a gate under `ctest -L gui`: see `docs/agents/gui-xemacs-probes.md`.
 
+### Dynamic modules
+
+Building and loading `modules/*` (generated init sources, symbol export, `config.values`, build-tree `module-load-path`): see `docs/agents/modules.md`.
+
 ### Shell
 
 Commands run under zsh here: quote a glob (`'*.elc'`), because one that matches nothing aborts the whole command with `no matches found`.
