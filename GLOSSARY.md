@@ -1,6 +1,6 @@
-# XEmacs Package and Font Support
+# XEmacs Fork Vocabulary
 
-Vocabulary for this fork's work on running GNU-oriented Emacs Lisp packages on XEmacs: the ELPA client that installs them (`lisp/elpa.el`), the font configuration they ask for, and the checks that prove either still holds.
+Vocabulary for this fork: running GNU-oriented Emacs Lisp packages on XEmacs (the ELPA client that installs them), the font configuration they ask for, the checks that prove either still holds, and the tree's multilingual, build, and document classes.
 
 ## Language
 
@@ -73,7 +73,7 @@ The tag list attached to a font instantiator inside a font specifier, selecting 
 _Avoid_: fontset charset list, range table
 
 **Specifier tag**:
-A named tag usable in a tag-set. It may carry a charset predicate, deciding which charsets it matches, and a device predicate. XEmacs's built-in charset-class specifier tags — `one-dimensional`, `two-dimensional`, `initial`, `final`, `jit-charset` — are registered in every build, the JIT tag only where JIT charsets exist. A compatibility layer still registers its own names, so its tag-sets do not entangle another package's.
+A named tag usable in a tag-set. It may carry a charset predicate, deciding which charsets it matches, and a device predicate. XEmacs's built-in charset-class specifier tags — `one-dimensional`, `two-dimensional`, `initial`, `final` — are registered in every build. A compatibility layer still registers its own names, so its tag-sets do not entangle another package's.
 _Avoid_: charset tag, fontset charset list
 
 **Charset tag**:
@@ -87,10 +87,6 @@ _Avoid_: priority, rank
 **Final-stage fallback**:
 A font attached under the `final` stage: it renders only characters that no `initial`-stage font covered. The XEmacs shape of a last-resort CJK font.
 _Avoid_: default font, fallback chain
-
-**JIT charset**:
-An internal charset holding Unicode codepoints with no encodable XEmacs charset equivalent (rare CJK, e.g. Extension B). It matches the built-in dimension-2 specifier tag; the cnfonts shim's own dimension-2 tag excludes it, so the EXT-B font wins for it, and per-character fallback supplies the glyphs that font lacks.
-_Avoid_: unicode charset, ext-b charset
 
 **Per-character fallback**:
 Xft's last resort within a run: when the run's font has no glyph for a codepoint, an installed font that covers that codepoint is found for it alone. It changes the font, not the size — the fallback is opened at the run font's size unless a codepoint override says otherwise.
@@ -139,3 +135,27 @@ _Avoid_: integration test, e2e
 **Walkthrough**:
 A human running a fixed checklist by eye on a real frame, and the only judge of appearance — glyph shapes, alignment, empty boxes.
 _Avoid_: manual test, visual check, QA pass
+
+## Tree and documents
+
+Vocabulary for the tree's multilingual feature, its build path, and its document classes.
+
+**Mule**:
+The always-on multilingual feature of XEmacs: charset registry, coding systems, input methods, and I18N. In this fork it names the feature, never an internal representation.
+_Avoid_: old-Mule, non-Mule build, Mule support mode
+
+**Old-Mule representation**:
+The retired ISO-2022-based internal text encoding that preceded UTF-8-internal. Historical usage only; the feature it supported lives on as **Mule**.
+_Avoid_: legacy Mule, old Mule
+
+**Supported build path**:
+The single way the fork builds XEmacs: the CMake build. The retired autotools path and the unmaintained `nt/` files are not supported paths.
+_Avoid_: build system, autotools build, nmake build
+
+**Normative documentation**:
+A document a reader acts on — a manual, `INSTALL`, `CLAUDE.md`, a user-configuration example — kept true to the current tree. Wrong claims are rewritten, not preserved.
+_Avoid_: active docs, current docs, live documentation
+
+**Historical record**:
+A document whose value is what was decided or believed at the time — an ADR, a ChangeLog, a research note — left intact as history. Amendments or status headers record what changed.
+_Avoid_: stale docs, obsolete docs, legacy documentation
