@@ -32,6 +32,10 @@ Makefile
 .trae/documents/
 
 # Build system generated reference files
+aclocal.m4
+autom4te.cache/
+config.cache
+configure~
 config-h-*.h
 config-log-*.txt
 docs/reference/
