@@ -46,7 +46,7 @@ modules land in `lib/xemacs-21.5-b36/<config>/modules`.
 ## References
 
 - `modules/CMakeLists.txt`: current module targets and init generation.
-- `modules/common/Makefile.common`: traditional autoconf module rules.
+- `modules/CMakeLists.txt`: CMake-based module rules.
 - `lisp/ellcc.el`: compile/link/init driver.
 - `lisp/make-docfile.el`: `-E` module documentation scanner.
 - `src/emodules.c`: module loading and validation.
