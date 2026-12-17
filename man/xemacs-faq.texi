@@ -1962,21 +1962,10 @@ that you only see the abnormal ones.
 @node Q1.5.5, Q1.6.1, Q1.5.4, Introduction
 @unnumberedsubsec Q1.5.5: What's the basic layout of the code?
 
-The file @file{configure} is a shell script to acclimate XEmacs to the
-oddities of your processor and operating system.  It will create a
-file named @file{Makefile} (a script for the @file{make} program), which helps
-automate the process of building and installing emacs.  See INSTALL
-for more detailed information.
-
-The file @file{configure.in} is the input used by the autoconf program to
-construct the @file{configure} script.  Since XEmacs has configuration
-requirements that autoconf can't meet, @file{configure.in} uses an unholy
-marriage of custom-baked configuration code and autoconf macros; it
-may be wise to avoid rebuilding @file{configure} from @file{configure.in} when
-possible.
-
-The file @file{Makefile.in} is a template used by @file{configure} to create
-@file{Makefile}.
+The build system is CMake.  The @file{CMakeLists.txt} files throughout
+the tree describe what to build; @command{cmake} generates the build
+system from them, and @command{cmake --build} drives compilation and
+byte-compilation.  See @file{INSTALL} for more detailed information.
 
 There are several subdirectories:
 
@@ -6019,9 +6008,9 @@ Emacs*menubar*font: FONT
 
 even though the latter is more specific.
 
-In non-Motif configurations using @samp{--with-mule} and
-@samp{--with-xfs} it @emph{is} necessary to use the @code{fontSet}
-resource @emph{instead of} the @code{font} resource.  The backward
+In non-Motif configurations using @samp{--with-xfs} it @emph{is}
+necessary to use the @code{fontSet} resource @emph{instead of} the
+@code{font} resource.  The backward
 compatibility kludge was never implemented for non-Motif builds.
 Example:
 
@@ -6412,20 +6401,17 @@ bugs...
 @unnumberedsubsec Q5.0.7: How can I use antialiased fonts under X11?
 
 The X11 version of XEmacs can use antialiased fonts via the Xft,
-fontconfig, and freetype libraries.  To configure this you need a recent
-beta version (at least 21.5.24); the more recent, the better.  This is
-beta software, the usual caveats apply.  Rebuild xemacs using the
-following configure options, plus any others you normally use:
+fontconfig, and freetype libraries.  Xft support is controlled by the
+@samp{-DXEMACS_WITH_XFT} CMake option; rebuild xemacs with it enabled,
+plus any other options you normally use.  Mule support is always
+present and needs no option of its own.
 
-@samp{--enable-mule --with-xft=emacs,menubars}
-
-Xft @emph{may} work without Mule but the developers working on the Xft
-code invariably build with Mule.  The tab control also supports Xft, and
-at some date the progress gauge will as well.  If they are configured in
-to XEmacs, you may add @samp{tabs} and @samp{gauges} to the value of the
-@samp{--with-xft} option (with a comma separating each value from the
-previous ones).  For further details on the XEmacs widgets that support
-XFT, see the output of @code{./configure --help}.  If you use a package
+The tab control also supports Xft, and at some date the progress gauge
+will as well.  They are controlled by the @samp{XEMACS_WITH_XFT_TABS}
+and @samp{XEMACS_WITH_XFT_GAUGES} options, and menubar rendering by
+@samp{XEMACS_WITH_XFT_MENUBARS}.  For further details on the XEmacs
+widgets that support XFT, see the options described in @file{INSTALL}
+and the @file{cmake/XEmacsConfigure.cmake} module.  If you use a package
 manager from your OS distribution, you may need to install development
 packages for @file{fontconfig} and @file{Xft}, and possibly for their
 prequisites.

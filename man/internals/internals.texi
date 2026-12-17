@@ -533,9 +533,8 @@ Multilingual Support
 * Internal Mule Encodings::     
 * Byte/Character Types; Buffer Positions; Other Typedefs::  
 * Internal Text APIs::          
-* Coding for Mule::             
-* CCL::                         
-* Microsoft Windows-Related Multilingual Issues::  
+* Coding for Mule::
+* Microsoft Windows-Related Multilingual Issues::
 * Internal Modules for Internationalization::  
 * The Great Mule Merge of March 2002::  
 
@@ -2756,9 +2755,8 @@ This is useful when the dumping procedure described above is broken.
 
 This is a collection of random notes on build-time dependencies as of
 about XEmacs 21.5.11.  Of course we use @file{make} to manage most
-dependencies, especially for the C code.  The main thing here is for the
-Release Engineer to run the @file{src/make-src-depend} script every so
-often, at least at every release.
+dependencies, especially for the C code.  The main thing here is that
+dependencies are managed by the CMake build system.
 
 However, since most of XEmacs is written in Lisp, and we compile and
 preload the Lisp for efficiency, managing Lisp compilation using
@@ -3114,7 +3112,6 @@ The following table contains cross-references from each internal module in XEmac
 @item @file{lstream.h} @tab @ref{Internal Modules for Interfacing with the File System}.
 @item @file{macros.c} @tab @ref{Editor-Level Control Flow Internal Modules}.
 @item @file{macros.h} @tab @ref{Editor-Level Control Flow Internal Modules}.
-@item @file{make-src-depend} @tab
 @item @file{malloc.c} @tab @ref{Low-Level Internal Modules}.
 @item @file{marker.c} @tab @ref{Internal Modules for Standard Editing Operations}.
 @item @file{md5-tests.el} @tab @ref{Internal Modules for Regression Testing}.
@@ -3130,8 +3127,6 @@ The following table contains cross-references from each internal module in XEmac
 @item @file{miscplay.c} @tab
 @item @file{miscplay.h} @tab
 @item @file{mule-canna.c} @tab @ref{Internal Modules for Internationalization}.
-@item @file{mule-ccl.c} @tab @ref{Internal Modules for Internationalization}.
-@item @file{mule-ccl.h} @tab
 @item @file{mule-charset.c} @tab @ref{Internal Modules for Internationalization}.
 @item @file{mule-charset.h} @tab @ref{Internal Modules for Internationalization}.
 @item @file{mule-coding.c} @tab @ref{Internal Modules for Internationalization}.
@@ -3173,7 +3168,6 @@ The following table contains cross-references from each internal module in XEmac
 @item @file{fontcolor.h} @tab @ref{Internal Modules for other Display-Related Lisp Objects}.
 @item @file{opaque.c} @tab @ref{Internal Modules for Other Aspects of the Lisp Interpreter and Object System}.
 @item @file{opaque.h} @tab @ref{Internal Modules for Other Aspects of the Lisp Interpreter and Object System}.
-@item @file{paths.h.in} @tab
 @item @file{paths.h} @tab @ref{Low-Level Internal Modules}.
 @item @file{ppc.ldscript} @tab
 @item @file{pre-crt0.c} @tab @ref{Low-Level Internal Modules}.
@@ -3290,7 +3284,6 @@ The following table contains cross-references from each internal module in XEmac
 @item @file{window.c} @tab @ref{Internal Modules for the Basic Displayable Lisp Objects}.
 @item @file{window.h} @tab @ref{Internal Modules for the Basic Displayable Lisp Objects}.
 @item @file{winslots.h} @tab
-@item @file{xemacs.def.in.in} @tab
 @item @file{xgccache.c} @tab @ref{Internal Modules for Interfacing with X Windows}.
 @item @file{xgccache.h} @tab @ref{Internal Modules for Interfacing with X Windows}.
 @item @file{xintrinsic.h} @tab @ref{Internal Modules for Interfacing with X Windows}.
@@ -3395,10 +3388,8 @@ branch, and may also be automatically updated.
 @file{config.h}
 @end example
 
-This is automatically generated from @file{config.h.in} based on the
-results of configure tests and user-selected optional features and
-contains preprocessor definitions specifying the nature of the
-environment in which XEmacs is being compiled.
+This is automatically generated from @file{config.h.in.cmake}
+by the CMake build system.
 
 
 
@@ -3406,9 +3397,8 @@ environment in which XEmacs is being compiled.
 @file{paths.h}
 @end example
 
-This is automatically generated from @file{paths.h.in} based on supplied
-configure values, and allows for non-standard installed configurations
-of the XEmacs directories.  It's currently broken, though.
+This is automatically generated from @file{paths.h.in.cmake}
+by the CMake build system.
 
 
 
@@ -10651,14 +10641,12 @@ position 1 is before the first character, and position 0 is not
 valid.  If there are N characters in a buffer, then buffer
 position N+1 is after the last one, and position N+2 is not valid.
 
-  The internal makeup of the Ichar integer varies depending on whether we 
-have compiled with unicode-internal support.  The characters numbered 0 - 127
-are always the standard ASCII characters, while 128 - 255 are always the
-characters from the ISO-8859-1 character set.  If we have compiled with the
-older ISO-2022-oriented MULE internal encoding, an Ichar is a 21-bit integer,
-with the various bits having meanings according to a complex scheme that will
-be detailed later.  With unicode-internal an Ichar reflects ISO-10646 values,
-with some code values unused by Unicode taken for internal XEmacs purposes.
+  The internal makeup of the Ichar integer is unconditional: an Ichar
+is the Unicode (ISO-10646) codepoint of the character.  The characters
+numbered 0 - 127 are the standard ASCII characters, 128 - 255 are the
+characters from the ISO-8859-1 character set, and higher values are
+Unicode codepoints, with some code values unused by Unicode taken for
+internal XEmacs purposes.
 
   Internally, the text in a buffer is represented in a fairly simple
 fashion: as a contiguous array of bytes, with a @dfn{gap} of some size
@@ -10694,11 +10682,11 @@ released back to the operating system.  However, this tends to result in a
 noticeable speed penalty.)
 
   Astute readers may notice that the text in a buffer is represented as
-an array of @emph{bytes}, while an Ichar is an integer of at least 21 bits,
+an array of @emph{bytes}, while an Ichar is an integer of up to 30 bits,
 which clearly cannot fit in a byte.  This means (of course) that the text in a
 buffer uses a different representation from an Ichar: specifically, the Ichar
-becomes a series of one to (for now) six bytes.  The conversion between these
-two representations is complex and will be described later.
+becomes a series of one to six bytes (the UTF-8 encoding).  The conversion
+between these two representations is described later.
 
   If we are given a buffer position and want to retrieve the
 character at that position, we need to follow these steps:
@@ -11153,9 +11141,8 @@ representation is that it's compact and is compatible with ASCII.
 * Internal Mule Encodings::     
 * Byte/Character Types; Buffer Positions; Other Typedefs::  
 * Internal Text APIs::          
-* Coding for Mule::             
-* CCL::                         
-* Microsoft Windows-Related Multilingual Issues::  
+* Coding for Mule::
+* Microsoft Windows-Related Multilingual Issues::
 * Internal Modules for Internationalization::  
 * The Great Mule Merge of March 2002::  
 @end menu
@@ -11168,8 +11155,7 @@ There is an introduction to these issues in the Lisp Reference manual.
 @xref{Internationalization Terminology,,, lispref, XEmacs Lisp Reference
 Manual}.  Among other documentation that may be of interest to internals
 programmers is ISO-2022 (@pxref{ISO 2022,,, lispref, XEmacs Lisp
-Reference Manual}) and CCL (@pxref{CCL,,, lispref, XEmacs Lisp Reference
-Manual})
+Reference Manual}).
 
 @node Introduction to Multilingual Issues #2, Introduction to Multilingual Issues #3, Introduction to Multilingual Issues #1, Multilingual Support
 @section Introduction to Multilingual Issues #2
@@ -11630,11 +11616,10 @@ biggest work of adding Mule support, in fact, is converting all of the
 existing code to be Mule clean.
 
 Lisp code is mostly unaffected by these concerns.  Text in strings and
-buffers appears simply as a sequence of characters regardless of
-whether Mule support is present.  The biggest difference with older
-versions of Emacs, as well as current versions of GNU Emacs, is that
-integers and characters are no longer equivalent, but are separate
-Lisp Object types.
+buffers appears simply as a sequence of characters.  The biggest
+difference with older versions of Emacs, as well as current versions of
+GNU Emacs, is that integers and characters are no longer equivalent,
+but are separate Lisp Object types.
 
 @subheading Conversion Between Internal and External Representations
 
@@ -11969,51 +11954,24 @@ Escape sequence   ASCII equivalent   Meaning
 @cindex encodings, internal Mule
 
 In XEmacs/Mule, each character set is assigned a unique number, called
-a @dfn{charset ID} (formerly @dfn{leading byte}).  This is used in the
-encodings of a character.  In the old-Mule internal encoding, Charset
-ID's are in the range 0x7F - 0x15F for "encodable" charsets (those
-which can be encoded into a string or character), while other charsets
-have higher ID's.
-
-Charsets whose ID in the range 0x7F - 0x9F are called @dfn{official}
-and take up less space in the string encoding; these are used for
-built-in charsets.  Other encodable charsets are called @dfn{private}
-and have higher ID's, in the range 0xA0 - 0x15F; these are mostly for
-user-defined charsets, although some built-in charsets are in this
-range.
-
-  More specifically:
-
-@example
-Character set                ID
--------------                --
-ASCII                        0x7F
-Control-1                    0x80
-Dimension-1 Official         0x81 - 0x8C/0x8D (subject to change)
-Dimension-2 Official         0x8D/0x8E - 0x9D (subject to change)
-                               (0x9A - 0x9D are free)
-Dimension-1 Private          0xA0 - 0xFF
-Dimension-2 Private          0x100 - 0x15F
-@end example
-
-0x9E and 0x9F are reserved; these are used in the string encoding for the
-Dimension-1 Private Marker and Dimension-2 Private Marker, respectively.
+a @dfn{charset ID}.  These IDs serve only to identify charsets to one
+another (and are retrievable with @code{charset-id}); they are not
+embedded in the string or character encodings described below.
 
 There are two internal encodings for characters in XEmacs/Mule.  One is
-called @dfn{string encoding} and is an 8-bit encoding that is used for
-representing characters in a buffer or string.  It uses 1 to 4 bytes per
-character.  The other is called @dfn{character encoding} and is a 21-bit
-encoding that is used for representing characters individually in a
-variable.
+called @dfn{string encoding} and is the UTF-8 encoding used for
+representing characters in a buffer or string; it uses 1 to 6 bytes per
+character.  The other is called @dfn{character encoding} and is a
+Unicode (ISO 10646) codepoint used for representing characters
+individually in a variable.  Both encodings are unconditional: there is
+no alternative internal representation.
 
-(In the following descriptions, we'll ignore composite characters for
-the moment.  We also give a general (structural) overview first,
-followed later by the exact details.)
+(We give a general (structural) overview first, followed later by the
+exact details.)
 
 @menu
-* Internal String Encoding::    
-* Internal Character Encoding::  
-* Old Internal Character Encoding::
+* Internal String Encoding::
+* Internal Character Encoding::
 @end menu
 
 @node Internal String Encoding, Internal Character Encoding, Internal Mule Encodings, Internal Mule Encodings
@@ -12022,31 +11980,11 @@ followed later by the exact details.)
 @cindex string encoding, internal
 @cindex encoding, internal string
 
-ASCII characters are encoded using their position code directly.
-Other characters are encoded using their @dfn{lead byte}, which is
-derived from the charset ID, followed by their position code(s) with
-the high bit set.  Characters in private character sets have their
-lead byte prefixed with a @dfn{lead byte prefix}, which is either 0x9E
-or 0x9F. (No character sets are ever assigned these lead bytes.) 
-Specifically:
-
-@example
-Character set           Encoding (PC=position-code, ID=charset ID)
--------------           --------
-ASCII                   PC-1 |
-Control-1               ID   |  PC1 + 0xA0 |
-Dimension-1 official    ID   |  PC1 + 0x80 |
-Dimension-1 private     0x9E |  ID         | PC1 + 0x80 |
-Dimension-2 official    ID   |  PC1 + 0x80 | PC2 + 0x80 |
-Dimension-2 private     0x9F |  ID - 0x60  | PC1 + 0x80 | PC2 + 0x80
-@end example
-
-Notice how the lead byte is usually the same as the charset ID, but
-is offset by 0x60 for dimension-2 private charsets.
-
-The basic characteristic of this encoding is that the first byte
-of all characters is in the range 0x00 - 0x9F, and the second and
-following bytes of all characters is in the range 0xA0 - 0xFF.
+ASCII characters are encoded using their codepoint directly, as a
+single byte.  All other characters are encoded in UTF-8: the first
+byte of a multibyte character is in the range 0xC0 - 0xFD, and each
+following byte is in the range 0x80 - 0xBF.  A Unicode codepoint takes
+one to six bytes (all officially assigned codepoints fit in four).
 This means that it is impossible to get out of sync, or more
 specifically:
 
@@ -12063,17 +12001,17 @@ Given any byte position at the beginning of a character, the
 beginning of the previous character can be determined in constant
 time.
 @item
-Textual searches can simply treat encoded strings as if they
-were encoded in a one-byte-per-character fashion rather than
-the actual multi-byte encoding.
+Searching for an ASCII substring or character requires only standard
+byte-level searching, because ASCII bytes never occur inside the
+encoding of a multibyte character.
 @end enumerate
 
   None of the pre-Unicode standard non-modal encodings meet all of these
 conditions.  For example, EUC satisfies only (2) and (3), while
 Shift-JIS and Big5 (not yet described) satisfy only (2). (All non-modal
 encodings must satisfy (2), in order to be unambiguous.)  UTF-8,
-however, meets all three, and we provide it as an internal encoding if the
---with-unicode-internal configure flag is supplied.
+however, meets all of these conditions, and it is XEmacs's internal
+string encoding.
 
 @strong{NOTE}: The Boyer-Moore code in @file{search.c} can only work
 in the presence of a translation table if all characters with a
@@ -12085,103 +12023,27 @@ Modifying the algorithm to handle translations of that particular byte
 is reasonable, but trying to handle translations of other bytes makes
 things too complicated.) The code in @code{search_buffer()} that
 determines whether to use Boyer-Moore knows this and only uses it when
-appropriate.  The choice of internal representation can have an effect
-on how often Boyer-Moore can be used; luckily, both the
-Unicode-internal (UTF-8) and old-Mule representations work reasonably
-because characters near each other tend to differ only in their final
-byte, and translation pairs tend to be near each other because
-alphabets are grouped together.
+appropriate.  With the UTF-8 internal representation this works
+reasonably, because characters near each other tend to differ only in
+their final byte, and translation pairs tend to be near each other
+because alphabets are grouped together.
 
-@node Internal Character Encoding, Old Internal Character Encoding, Internal String Encoding, Internal Mule Encodings
+@node Internal Character Encoding, , Internal String Encoding, Internal Mule Encodings
 @subsection Internal Character Encoding
 @cindex internal character encoding
 @cindex character encoding, internal
 @cindex encoding, internal character
 
-In the new old-Mule encoding, one 21-bit word represents a single
-character.  The word is again separated into three fields:
-
-@example
-Bit number:  20 19 18 17 16 15 14 13 12 11 10 09 08 07 06 05 04 03 02 01 00
-             <------------------> <------------------> <------------------>
-Field:                 1                    2                    3
-@end example
-
-The big difference compared to the older old-Mule encoding is that
-field 1 has grown to 7 bits.  This relates to the number of encodable
-charsets: The old encoding could encode 80 private dimension-1
-charsets and only 16 private dimension-2 charsets; the new encoding
-encodes 96 of both.
-
-@example
-Character set           Field 1         Field 2         Field 3
--------------           -------         -------         -------
-ASCII                      0               0              PC1
-   range:                                                   (00 - 7F)
-Control-1                  0               1              PC1
-   range:                                                   (00 - 1F)
-Dimension-1 official       0            ID - 0x80         PC1
-   range:                                    (01 - 1D)      (20 - 7F)
-Dimension-1 private        0            ID - 0x80         PC1
-   range:                                    (20 - 7F)      (20 - 7F)
-Dimension-2 official    ID - 0x80         PC1             PC2
-   range:                    (01 - 1D)       (20 - 7F)      (20 - 7F)
-Dimension-2 private     ID - 0xE0         PC1             PC2
-   range:                    (20 - 7F)       (20 - 7F)      (20 - 7F)
-@end example
-
-The critical thing to note is that a distinction has been made between
-charset ID's and ``lead bytes''.  A @dfn{lead byte} (formerly a
-``leading byte'') is a byte that forms the first byte in a multibyte
-string representation of a character.  This is very different from a
-@dfn{charset ID}, which is a unique identifier for a character.  The
-charset ID may sometimes correspond to one of the bytes in the
-representation of the character, but not necessarily, and not
-necessarily the first one.
-
-Note that character codes 0 - 255 are the same as the ``binary
-encoding'' described above.
+A single Ichar represents one character.  An Ichar is the Unicode
+(ISO 10646) codepoint of the character: the characters numbered
+0 - 127 are the standard ASCII characters, 128 - 255 are the
+characters from the ISO-8859-1 character set, and every other
+character is its Unicode codepoint.  Some code values unused by
+Unicode are reserved for internal XEmacs purposes.
 
 Most of the code in XEmacs knows nothing of the representation of a
 character other than that values 0 - 255 represent ASCII, Control 1,
 and Latin 1.
-
-@node Old Internal Character Encoding,  , Internal Character Encoding, Internal Mule Encodings
-@subsection Old Internal Character Encoding
-@cindex internal character encoding, old
-@cindex old internal character encoding
-@cindex character encoding, internal, old
-@cindex encoding, internal character, old
-
-In the original old-Mule encoding, one 19-bit word represented a single
-character.  The word was separated into three fields:
-
-@example
-Bit number:     20 19 18 17 16 15 14 13 12 11 10 09 08 07 06 05 04 03 02 01 00
-                <------------------> <------------------> <------------------>
-Field:                    1                    2                    3
-@end example
-
-  Note that each field holds 7 bits. 
-
-@example
-Character set           Field 1         Field 2         Field 3
--------------           -------         -------         -------
-ASCII                      0               0              PC1
-   range:                                                   (00 - 7F)
-Control-1                  0               1              PC1
-   range:                                                   (00 - 1F)
-Dimension-1 official       0            LB - 0x7F         PC1
-   range:                                    (01 - 0D)      (20 - 7F)
-Dimension-1 private        0            LB - 0x80         PC1
-   range:                                    (20 - 6F)      (20 - 7F)
-Dimension-2 official    LB - 0x8F         PC1             PC2
-   range:                    (01 - 0A)       (20 - 7F)      (20 - 7F)
-Dimension-2 private     LB - 0x80         PC1             PC2
-   range:                    (0F - 1E)       (20 - 7F)      (20 - 7F)
-Composite                 0x1F             ?               ?
-@end example
-
 
 @node Byte/Character Types; Buffer Positions; Other Typedefs, Internal Text APIs, Internal Mule Encodings, Multilingual Support
 @section Byte/Character Types; Buffer Positions; Other Typedefs
@@ -12325,8 +12187,8 @@ XEmacs has three corresponding typedefs:
 
 @itemize @minus
 @item
-An Ichar is an integer (at least 32-bit), representing a 31-bit
-character.
+An Ichar is an integer (at least 32-bit), representing a Unicode
+codepoint (up to 30 bits).
 @item
 An Itext is an unsigned value, either 8, 16 or 32 bits, depending
 on the nature of the internal representation, and corresponding to
@@ -12366,16 +12228,16 @@ e.g. manipulating string objects or passing data to/from the clipboard.
 The data in a buffer or string is logically made up of Ibyte objects,
 where a Ibyte takes up the same amount of space as a char. (It is
 declared differently, though, to catch invalid usages.) Strings stored
-using Ibytes are said to be in ``internal format''.  The important
-characteristics of internal format are
+using Ibytes are said to be in ``internal format''.  The internal
+format is UTF-8, and its important characteristics are
 
 @itemize @minus
 @item
 ASCII characters are represented as a single Ibyte, in the range 0 -
 0x7f.
 @item
-All other characters are represented as a Ibyte in the range 0x80 - 0x9f
-followed by one or more Ibytes in the range 0xa0 to 0xff.
+All other characters are represented as a Ibyte in the range 0xC0 - 0xFD
+followed by one or more Ibytes in the range 0x80 to 0xBF.
 @end itemize
 
 This leads to a number of desirable properties:
@@ -12401,10 +12263,11 @@ the same as the representation of that same character in a string; thus,
 you cannot do the standard C trick of passing a pointer to a character
 to a function that expects a string.
 
-An Ichar takes up 21 bits of representation in old-Mule and up to 30
-bits in Unicode-internal and (for code compatibility and such) is
-compatible with an int.  This representation is visible on the Lisp
-level.  The important characteristics of the Ichar representation are
+An Ichar takes up to 30 bits of representation, holds the Unicode
+(ISO 10646) codepoint of the character, and (for code compatibility and
+such) is compatible with an int.  This representation is visible on the
+Lisp level.  The important characteristics of the Ichar representation
+are
 
 @itemize @minus
 @item
@@ -12465,12 +12328,10 @@ As a ``buffer position'' (typedef Charbpos):
 As a ``byte index'' (typedef Bytebpos):
 
    This is an index over the bytes used to represent the characters
-   in the buffer.  If there is no Mule support, this is identical
-   to a buffer position, because each character is represented
-   using one byte.  However, with Mule support, many characters
-   require two or more bytes for their representation, and so a
-   byte index may be greater than the corresponding buffer
-   position.
+   in the buffer.  Because characters are stored in UTF-8, many
+   characters require two or more bytes for their representation, and
+   so a byte index may be greater than the corresponding buffer
+   position; the two coincide only in pure-ASCII text.
 
 As a ``memory index'' (typedef Membpos):
 
@@ -13290,17 +13151,16 @@ void eiupr (Eistring *eistr);
      Convert all characters in the Eistring to uppercase.
 @end example
 
-@node Coding for Mule, CCL, Internal Text APIs, Multilingual Support
+@node Coding for Mule, Microsoft Windows-Related Multilingual Issues, Internal Text APIs, Multilingual Support
 @section Coding for Mule
 @cindex coding for Mule
 @cindex Mule, coding for
 
-Although Mule support is not compiled by default in XEmacs, many people
-are using it, and we consider it crucial that new code works correctly
-with multibyte characters.  This is not hard; it is only a matter of
-following several simple user-interface guidelines.  Even if you never
-compile with Mule, with a little practice you will find it quite easy
-to code Mule-correctly.
+Multilingual (Mule) support is always present in XEmacs, and we
+consider it crucial that new code works correctly with multibyte
+characters.  This is not hard; it is only a matter of following several
+simple user-interface guidelines.  With a little practice you will find
+it quite easy to code Mule-correctly.
 
 Note that these guidelines are not necessarily tied to the current Mule
 implementation; they are also a good idea to follow on the grounds of
@@ -13339,10 +13199,6 @@ characters are only 30-bits.  This is irrelevant, unless you are
 considering using the ISO 10646 private groups to support really large
 private character sets---in particular, the Mule character set!---in
 a version of XEmacs using Unicode internally.)
-
-Without Mule support, an @code{Ichar} is equivalent to an
-@code{unsigned char}.  [[This doesn't seem to be true; @file{lisp.h}
-unconditionally @samp{typedef}s @code{Ichar} to @code{int}.]]
 
 @item Ibyte
 @cindex Ibyte
@@ -13454,15 +13310,15 @@ If you followed the previous section, you can guess that, logically,
 multiplying a @code{Charcount} value with @code{MAX_ICHAR_LEN} produces
 a @code{Bytecount} value.
 
-In old-Mule, @code{MAX_ICHAR_LEN} equals 4.  In Unicode-internal, it is
-currently 6, which is the maximum size of UTF-8.  Although all official
-Unicode characters can be encoded using 4 bytes or less in UTF-8, we support
-characters up to 30 bits wide, for private use.  I (Aidan Kehoe) am
-considering revising this to limit it to four bytes, which will make for
-easier testing and may allow use of SIMD techniques (compare
+@code{MAX_ICHAR_LEN} is 6, the maximum size of a UTF-8 encoding.
+Although all official Unicode characters can be encoded using 4 bytes or
+less in UTF-8, we support characters up to 30 bits wide, for private use.
+(Aidan Kehoe is considering revising this to limit it to four bytes,
+which will make for easier testing and may allow use of SIMD techniques
+(compare
 @uref{https://github.com/WojciechMula/toys/tree/master/swar-utf8-length,
 ``Wojciech Mula's implementation of vectorized character counting of
-UTF-8''}.
+UTF-8''}.)
 
 @item itext_ichar
 @item itext_ichar_eql
@@ -13963,133 +13819,7 @@ Check all existing uses of @code{TO_EXTERNAL_FORMAT},
 In Windows code, string literals may need to be encapsulated with @code{XETEXT}.
 @end itemize
 
-@node CCL, Microsoft Windows-Related Multilingual Issues, Coding for Mule, Multilingual Support
-@section CCL
-@cindex CCL
-
-@example
-MACHINE CODE:
-
-The machine code consists of a vector of 32-bit words.
-The first such word specifies the start of the EOF section of the code;
-this is the code executed to handle any stuff that needs to be done
-(e.g. designating back to ASCII and left-to-right mode) after all
-other encoded/decoded data has been written out.  This is not used for
-charset CCL programs.
-
-REGISTER: 0..7  -- referred by RRR or rrr
-
-OPERATOR BIT FIELD (27-bit): XXXXXXXXXXXXXXX RRR TTTTT
-        TTTTT (5-bit): operator type
-        RRR (3-bit): register number
-        XXXXXXXXXXXXXXXX (15-bit):
-                CCCCCCCCCCCCCCC: constant or address
-                000000000000rrr: register number
-
-AAAA:   00000 +
-        00001 -
-        00010 *
-        00011 /
-        00100 %
-        00101 &
-        00110 |
-        00111 ~
-
-        01000 <<
-        01001 >>
-        01010 <8
-        01011 >8
-        01100 //
-        01101 not used
-        01110 not used
-        01111 not used
-
-        10000 <
-        10001 >
-        10010 ==
-        10011 <=
-        10100 >=
-        10101 !=
-
-OPERATORS:      TTTTT RRR XX..
-
-SetCS:          00000 RRR C...C      RRR = C...C
-SetCL:          00001 RRR .....      RRR = c...c
-                c.............c
-SetR:           00010 RRR ..rrr      RRR = rrr
-SetA:           00011 RRR ..rrr      RRR = array[rrr]
-                C.............C      size of array = C...C
-                c.............c      contents = c...c
-
-Jump:           00100 000 c...c      jump to c...c
-JumpCond:       00101 RRR c...c      if (!RRR) jump to c...c
-WriteJump:      00110 RRR c...c      Write1 RRR, jump to c...c
-WriteReadJump:  00111 RRR c...c      Write1, Read1 RRR, jump to c...c
-WriteCJump:     01000 000 c...c      Write1 C...C, jump to c...c
-                C...C
-WriteCReadJump: 01001 RRR c...c      Write1 C...C, Read1 RRR,
-                C.............C      and jump to c...c
-WriteSJump:     01010 000 c...c      WriteS, jump to c...c
-                C.............C
-                S.............S
-                ...
-WriteSReadJump: 01011 RRR c...c      WriteS, Read1 RRR, jump to c...c
-                C.............C
-                S.............S
-                ...
-WriteAReadJump: 01100 RRR c...c      WriteA, Read1 RRR, jump to c...c
-                C.............C      size of array = C...C
-                c.............c      contents = c...c
-                ...
-Branch:         01101 RRR C...C      if (RRR >= 0 && RRR < C..)
-                c.............c      branch to (RRR+1)th address
-Read1:          01110 RRR ...        read 1-byte to RRR
-Read2:          01111 RRR ..rrr      read 2-byte to RRR and rrr
-ReadBranch:     10000 RRR C...C      Read1 and Branch
-                c.............c
-                ...
-Write1:         10001 RRR .....      write 1-byte RRR
-Write2:         10010 RRR ..rrr      write 2-byte RRR and rrr
-WriteC:         10011 000 .....      write 1-char C...CC
-                C.............C
-WriteS:         10100 000 .....      write C..-byte of string
-                C.............C
-                S.............S
-                ...
-WriteA:         10101 RRR .....      write array[RRR]
-                C.............C      size of array = C...C
-                c.............c      contents = c...c
-                ...
-End:            10110 000 .....      terminate the execution
-
-SetSelfCS:      10111 RRR C...C      RRR AAAAA= C...C
-                ..........AAAAA
-SetSelfCL:      11000 RRR .....      RRR AAAAA= c...c
-                c.............c
-                ..........AAAAA
-SetSelfR:       11001 RRR ..Rrr      RRR AAAAA= rrr
-                ..........AAAAA
-SetExprCL:      11010 RRR ..Rrr      RRR = rrr AAAAA c...c
-                c.............c
-                ..........AAAAA
-SetExprR:       11011 RRR ..rrr      RRR = rrr AAAAA Rrr
-                ............Rrr
-                ..........AAAAA
-JumpCondC:      11100 RRR c...c      if !(RRR AAAAA C..) jump to c...c
-                C.............C
-                ..........AAAAA
-JumpCondR:      11101 RRR c...c      if !(RRR AAAAA rrr) jump to c...c
-                ............rrr
-                ..........AAAAA
-ReadJumpCondC:  11110 RRR c...c      Read1 and JumpCondC
-                C.............C
-                ..........AAAAA
-ReadJumpCondR:  11111 RRR c...c      Read1 and JumpCondR
-                ............rrr
-                ..........AAAAA
-@end example
-
-@node Microsoft Windows-Related Multilingual Issues, Internal Modules for Internationalization, CCL, Multilingual Support
+@node Microsoft Windows-Related Multilingual Issues, Internal Modules for Internationalization, Coding for Mule, Multilingual Support
 @section Microsoft Windows-Related Multilingual Issues
 @cindex Microsoft Windows-related multilingual issues
 @cindex Windows-related multilingual issues
@@ -14766,7 +14496,6 @@ XEUNICODE_P.
 @anchor{Modules for Internationalization}
 
 @example
-@file{mule-ccl.c}
 @file{mule-charset.c}
 @file{mule-charset.h}
 @file{file-coding.c}
@@ -14798,10 +14527,6 @@ etc.  It also contains some generic coding system implementations, such
 as the binary (no-conversion) coding system and a sample gzip coding system.
 
 @file{mule-coding.c} contains the implementations of text coding systems.
-
-@file{mule-ccl.c} provides the CCL (Code Conversion Language)
-interpreter.  CCL is similar in spirit to Lisp byte code and is used to
-implement converters for custom encodings.
 
 @file{mule-wnnfns.c} implements an interface to an external program used to
 implement the WNN input method. This is currently in beta.
@@ -25444,8 +25169,8 @@ Date: 11/1/1999 2:48 AM
     >> binary files.
 
     Hrvoje> In that case, it will be a serious mistake to make
-    Hrvoje> --with-mule the default, ever.  I think more care should
-    Hrvoje> be shown in meeting the need of European users.
+    Hrvoje> multilingual support the default, ever.  I think more care
+    Hrvoje> should be shown in meeting the need of European users.
 @end example
 
 Hrvoje, I don't understand what you are worrying about.  I suspect you

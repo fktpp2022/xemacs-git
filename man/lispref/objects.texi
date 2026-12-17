@@ -372,13 +372,8 @@ result, debugging Lisp code under it is more difficult.
   Every character has an equivalent integer, called the @dfn{character
 code}.  For example, the character @kbd{A} is represented as the
 @w{integer 65}, following the standard @sc{ascii} representation of
-characters. The range of character codes is at least 21 bits' worth.  If
-XEmacs was compiled with @code{--with-unicode-internal} all of Unicode
-is supported and the equivalent integers reflect @sc{ISO} 10646;
-otherwise an @sc{ISO} 2022-oriented internal representation is used and,
-apart from @sc{ASCII} and @sc{ISO} 8859-1 the values of the integers
-will depend on the order of creation of character sets and should not be
-relied on.
+characters. The range of character codes is 30 bits' worth: all of Unicode is
+supported and the equivalent integers reflect @sc{ISO} 10646.
 
   GNU Emacs uses kludgy character codes above 255 to represent
 keyboard input of @sc{ascii} characters in combination with certain

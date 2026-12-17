@@ -17,15 +17,14 @@
 @cindex Russian
 @c #### It's a lie that this file tells you about Unicode....
 @cindex Unicode
-  If you build XEmacs using the @code{--with-mule} option, it supports a
-wide variety of world scripts, including the Latin script, the Arabic
-script, Simplified Chinese (for mainland of China), Traditional Chinese
-(for Taiwan and Hong-Kong), the Greek script, the Hebrew script, IPA
-symbols, Japanese scripts (Hiragana, Katakana and Kanji), Korean scripts
-(Hangul and Hanja) and the Cyrillic script (for Byelorussian, Bulgarian,
-Russian, Serbian and Ukrainian).  These features have been merged from
-the modified version of Emacs known as MULE (for ``MULti-lingual
-Enhancement to GNU Emacs'').
+  XEmacs supports a wide variety of world scripts, including the Latin
+script, the Arabic script, Simplified Chinese (for mainland of China),
+Traditional Chinese (for Taiwan and Hong-Kong), the Greek script, the
+Hebrew script, IPA symbols, Japanese scripts (Hiragana, Katakana and
+Kanji), Korean scripts (Hangul and Hanja) and the Cyrillic script (for
+Byelorussian, Bulgarian, Russian, Serbian and Ukrainian).  These
+features have been merged from the modified version of Emacs known as
+MULE (for ``MULti-lingual Enhancement to GNU Emacs'').
 
 @menu
 * Mule Intro::              Basic concepts of Mule.
@@ -1327,8 +1326,7 @@ are identified with their ISO 8859 equivalents.
 @samp{arabic-2-column}
 @samp{arabic-digit}
 @samp{arabic-iso8859-6}
-@samp{chinese-big5-1}
-@samp{chinese-big5-2}
+@samp{chinese-big5}
 @samp{chinese-cns11643-1}
 @samp{chinese-cns11643-2}
 @samp{chinese-cns11643-3}

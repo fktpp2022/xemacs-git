@@ -270,12 +270,12 @@
 ;;
 ;; 中文字符集包括：
 ;; - chinese-gb2312: 简体中文 GB2312
-;; - chinese-big5-1, chinese-big5-2: 繁体中文 Big5
+;; - chinese-big5: 繁体中文 Big5
 ;; - chinese-cns11643-1 到 chinese-cns11643-7: CNS 标准
 ;;
 ;; 已经定义的中文字符集标签（在 mule/chinese.el 中）：
 ;; - chinese-gb/list: (chinese-gb2312 chinese-sisheng)
-;; - chinese-big5/list: (chinese-big5-1 chinese-big5-2)
+;; - chinese-big5/list: (chinese-big5)
 ;; - chinese-cns/list: 所有 CNS 字符集
 ;; ============================================================================
 

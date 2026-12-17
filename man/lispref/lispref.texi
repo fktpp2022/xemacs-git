@@ -1179,7 +1179,6 @@ MULE
 * Composite Characters:: Making new characters by overstriking other ones.
 * ISO 2022::            An international standard for charsets and encodings.
 * Coding Systems::      Ways of representing a string of chars using integers.
-* CCL::                 A special language for writing fast converters.
 * Category Tables::     Subdividing charsets into groups.
 
 Tips

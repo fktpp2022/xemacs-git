@@ -1,5 +1,16 @@
 # Unicode-Internal Feature in XEmacs
 
+> **STATUS (2026-12): Pre-purge snapshot — historical, not maintained.**
+>
+> This note records the state of the unicode-internal work *before* the
+> old-Mule/CCL purge (spec #208, #217). Its body still describes
+> `-DXEMACS_WITH_UNICODE_INTERNAL=OFF` as a selectable fallback and cites
+> sources deleted by the purge (e.g. `src/mule-ccl.c`); read it as the
+> work log it is, not as a description of the current tree. The
+> authoritative records are
+> [ADR 0006](../adr/0006-unicode-internal-modernization.md) (the
+> modernization decision) and `INSTALL` (the current build).
+
 ## Overview
 
 The **unicode-internal** feature is a major architectural change to XEmacs's internal text representation. It replaces the legacy Mule (Multilingual Extension) encoding — which was ISO-2022-oriented and encoded characters via charset IDs with leading bytes — with **UTF-8** as the internal text format.
