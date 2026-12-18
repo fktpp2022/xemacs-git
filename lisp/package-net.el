@@ -53,8 +53,9 @@
 ;;
 ;; 3. For package releases that's all you need to do. For binary
 ;; releases you need to build both cygwin and win32 binaries and put
-;; them in appropriate tarballs: This can be achieved by running
-;; build-msw-release.sh
+;; them in appropriate tarballs. The release-kit procedure that built
+;; these (build-msw-release.sh) was retired with the autotools tree;
+;; it is being re-implemented on CMake/CPack.
 ;;
 
 (require 'package-admin)

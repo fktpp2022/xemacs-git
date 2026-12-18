@@ -29,8 +29,6 @@
 
 ;;; Code:
 
-(require 'config)
-
 (defvar package-admin-xemacs (concat invocation-directory invocation-name)
   "Location of XEmacs binary to use.")
 

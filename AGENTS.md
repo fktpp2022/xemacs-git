@@ -22,7 +22,7 @@ Driving a GUI XEmacs from a script -- a `-l` probe, or a gate under `ctest -L gu
 
 ### Dynamic modules
 
-Building and loading `modules/*` (generated init sources, symbol export, `config.values`, build-tree `module-load-path`): see `docs/agents/modules.md`.
+Building and loading `modules/*` (generated init sources, symbol export, `config-values.el`, build-tree `module-load-path`): see `docs/agents/modules.md`.
 
 ### Shell
 

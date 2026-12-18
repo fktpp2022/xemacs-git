@@ -470,13 +470,13 @@ endif()
 # resolved before this point.
 if(XEMACS_WITH_DIALOGS AND NOT HAVE_DIALOGS)
   message(FATAL_ERROR
-    "XEMACS_WITH_DIALOGS is ON, but dialogs are not supported by the CMake build. "
-    "The autoconf build supports native dialogs; see INSTALL-CMAKE.md for details.")
+    "XEMACS_WITH_DIALOGS is ON, but dialogs are not supported by the "
+    "CMake build; see INSTALL for details.")
 endif()
 if(XEMACS_WITH_WIDGETS AND NOT HAVE_WIDGETS)
   message(FATAL_ERROR
-    "XEMACS_WITH_WIDGETS is ON, but widgets are not supported by the CMake build. "
-    "The autoconf build supports native widgets; see INSTALL-CMAKE.md for details.")
+    "XEMACS_WITH_WIDGETS is ON, but widgets are not supported by the "
+    "CMake build; see INSTALL for details.")
 endif()
 
 # Lucid toolkit setup

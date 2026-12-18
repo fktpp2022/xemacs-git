@@ -29,7 +29,7 @@ function(xemacs_add_module name)
   add_custom_command(
     OUTPUT "${init_c}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${MOD_SRC}"
-            "${CMAKE_BINARY_DIR}/lib-src/config.values"
+            "${CMAKE_BINARY_DIR}/lisp/config-values.el"
             "${CMAKE_SOURCE_DIR}/lisp/ellcc.el"
             "${CMAKE_SOURCE_DIR}/lisp/make-docfile.el"
             "${CMAKE_SOURCE_DIR}/lisp/config.el"

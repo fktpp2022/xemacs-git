@@ -834,37 +834,24 @@ PIC mode, or the moral equivalent thereof on the target system.
 @chapter Adding Modules to the XEmacs Distribution
 @cindex XEmacs integration
 @cindex integration, XEmacs
-@cindex modules and configure.ac
-@cindex configure.ac, modules and
+@cindex modules and CMake
+@cindex CMake, modules and
 @cindex modules and Makefiles
-@cindex Makefiles, modules and
-
-#### This section needs to be filled out.
-
-@strong{Warning: The procedure described in the section is subject to
-change, as it is very stylized and thus a good candidate for further
-automation.}
 
 Modules distributed with XEmacs are placed in the @file{modules}
-subdirectory of the root of the source tree.  Each module's code is
-placed in a separate subdirectory.  The build infrastructure for a
-module consists of a @file{Makefile.in.in}, a @file{configure.ac}, and
-@file{install-sh}.  @file{install-sh} is a constant, and may simply be
-copied from an existing module.
+subdirectory of the root of the source tree. Each module's code is
+placed in a separate subdirectory.
 
-Most of the job of building a module is encapsulated in
-@file{modules/common/Makefile.common} and in @file{ellcc}.  The module's
-@file{Makefile.in.in} normally needs only to define module name and
-version information, and include @file{modules/common/Makefile.common}.
-The @file{configure.ac} is very module-specific, and little can be said
-about its contents.  However, since no logic that depends on XEmacs
-itself or other modules needs to be present, it is easier to write and
-maintain than if it were contained in the XEmacs distribution's
-@file{configure.ac}.
+The build infrastructure for a module is handled by the CMake build
+system. Modules are registered in @file{modules/CMakeLists.txt} using the
+@code{xemacs_add_module} function, which specifies the module's name,
+source file, version, and title. CMake handles the generation of the
+module's init C file via @code{ellcc} and manages the necessary
+compiler and linker flags.
 
 Modules were previously occasionally built in to the XEmacs binary, on
-systems where @code{HAVE_SHLIB} was determined to be zero by the
-configure script. Such systems are currently rare. In the interest of
+systems where @code{HAVE_SHLIB} was determined to be zero by a
+configuration script. Such systems are currently rare. In the interest of
 maintainability support for this has been removed.
 
 @node Defining Functions, Defining Variables, Distribution with XEmacs, Top

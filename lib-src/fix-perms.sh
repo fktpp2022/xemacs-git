@@ -31,8 +31,7 @@
 # List of executable source files in various directories (root, lib-src, etc)
 # other than .sh files.  Note that we are free to list files in
 # subdirectories here rather than creating a separate item list"
-ROOT_EXES="configure config.guess install-sh move-if-change \
-            modules/canna/configure"
+ROOT_EXES="move-if-change"
 LIB_SRC_EXES="ad2c gnuattach gnudoit rcs2log vcdiff *.pl *.py"
 ETC_EXES=""
 
