@@ -117,6 +117,32 @@ set_tests_properties(config-options-truthful PROPERTIES
   FIXTURES_REQUIRED xemacs_build
 )
 
+  # #247: lisp/config.el must resolve CMake-generated configuration values.
+  add_test(
+    NAME config-values-blddir
+    COMMAND "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
+      -batch -eval "(progn (require 'config) (princ (config-value 'blddir)))"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  set_tests_properties(config-values-blddir PROPERTIES
+    TIMEOUT 120
+    PASS_REGULAR_EXPRESSION "${CMAKE_BINARY_DIR}"
+    FIXTURES_REQUIRED xemacs_build
+  )
+
+# One supported build path: no tracked autotools artifacts or VCS-era
+# leftovers may drift back in (#227).  Fixture-free: the driver inspects
+# `git ls-files` from the source directory and names every offending path.
+add_test(
+  NAME no-autotools-footprint
+  COMMAND "${CMAKE_COMMAND}"
+    "-DSRC=${CMAKE_SOURCE_DIR}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/no-autotools-footprint-test.cmake"
+)
+set_tests_properties(no-autotools-footprint PROPERTIES
+  TIMEOUT 60
+  PASS_REGULAR_EXPRESSION "TOTAL: 2 checks, 0 failures")
+
 add_test(
   NAME configure-widget-dialog-guard
   COMMAND "${CMAKE_COMMAND}"
@@ -147,6 +173,17 @@ set_tests_properties(lexbind-perf-gate PROPERTIES
   FIXTURES_REQUIRED xemacs_build
   FAIL_REGULAR_EXPRESSION "FAIL:"
   SKIP_REGULAR_EXPRESSION "SKIP:")
+
+# #242: normative docs must stay truthful to the post-purge tree.  Fixture-
+# free: the driver inspects `git ls-files` in the source directory, so a
+# token reappearing in any normative doc fails a fresh configure's ctest.
+add_test(
+  NAME normative-docs-truthful
+  COMMAND "${CMAKE_COMMAND}"
+    "-DSRC=${CMAKE_SOURCE_DIR}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/normative-docs-truthful-test.cmake"
+)
+set_tests_properties(normative-docs-truthful PROPERTIES TIMEOUT 60)
 
 # Convenience target: `make check` runs ctest
 add_custom_target(check
