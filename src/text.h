@@ -323,12 +323,10 @@ unicode_error_octet_code_p (int code)
        represented by bytes 00 - 7F. (By property #1, *all* bytes used
        to represent any other character must be in the range 80 - FF.)
 
-   The old-Mule encoding satisfies this; the first byte of multi-byte
-   sequences is in the range 80-9F, and remaining bytes are A0-FF.
-
-   UTF-8 also satisfies this; the first byte of multi-byte sequences is in
+   UTF-8 satisfies this; the first byte of multi-byte sequences is in
    the range C0-FD, and remaining bytes are 80-BF. (Bytes FE and FF are not
-   used at all.)
+   used at all.)  The retired old-Mule encoding also satisfied this, with
+   first bytes in the range 80-9F and remaining bytes in A0-FF.
 
    NOTE: The properties above do *not* require that the range of the first
    byte of a character is contiguous, and UTF-8 does not satisfy this.

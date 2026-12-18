@@ -25,9 +25,13 @@
 
 ;; Lisp support for Unicode, e.g. initialize the translation tables.
 
-;; Needs to load before mule-charset.el in old-Mule because the code below
-;; that deals with Windows Glyph List 4 characters needs Asian charsets not
-;; yet created (or more properly, their Unicode maps not yet initialized).
+;; Loaded before mule/mule-charset in dumped-lisp.el: that file autoloads
+;; `init-windows-glyph-list-4' from here and calls it once its own charsets
+;; exist.  (Under old-Mule this file had to load first because the WGL4 code
+;; below ran at load time, when the Asian charsets were not yet created --
+;; or more properly, their Unicode maps not yet initialized.)
+;; Note: mule-charset.el then fmakunbounds the function to avoid dumping
+;; it into the Lisp world.
 
 ;;; Code:
 

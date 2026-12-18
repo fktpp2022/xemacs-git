@@ -4457,9 +4457,9 @@ re_compile_fastmap (struct re_pattern_buffer *bufp
 		/* Ranges can span charsets.  We depend on the fact that
 		   lead bytes are monotonically non-decreasing as
 		   character values increase.  This holds under
-		   Unicode-internal; under old-Mule it does not hold, because
-		   private dimension-1 chars sort before official dimension-2
-		   chars, so this block is Unicode-internal only. */
+		   Unicode-internal (whereas under the retired old-Mule
+		   representation it did not, because private dimension-1
+		   chars sorted before official dimension-2 chars). */
 		{
 		  Ibyte strrlast[MAX_ICHAR_LEN];
 		  set_itext_ichar (strr, (Ichar) first);

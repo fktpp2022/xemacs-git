@@ -79,8 +79,9 @@ struct Lisp_Charset
 {
   NORMAL_LISP_OBJECT_HEADER header;
 
-  int id; /* ID for this charset.  If old-Mule, this is the actual leading
-	     byte for this charset; otherwise, an arbitrary unique value. */
+  int id; /* ID for this charset.  In the retired old-Mule
+	     representation, this was the actual leading byte for this
+	     charset; otherwise, an arbitrary unique value. */
   Lisp_Object name; /* Unique symbol that identifies this charset */
   Lisp_Object doc_string; /* */
   Lisp_Object registries; /* list of regexps matching XLFD registry portion */
@@ -140,7 +141,7 @@ struct Lisp_Charset
 #ifdef ALLOW_ALGORITHMIC_CONVERSION_TABLES
   /* If >= 0, indicates a charset where the conversion between Unicode
      and its members is "algorithmic" in a simple linear fashion, starting
-     at the value of ALGO_LOW.  Currently used only under old-Mule for
+     at the value of ALGO_LOW.  Historically used only under old-Mule for
      handling the crockish Unicode-subset charsets. */
   int algo_low;
 #endif /* ALLOW_ALGORITHMIC_CONVERSION_TABLES */
@@ -657,9 +658,8 @@ charset_codepoint_to_itext (Lisp_Object charset, int c1, int c2, Ibyte *ptr,
 }
 
 
-/* Convert a character in the internal string representation (guaranteed
-   not to be ASCII under old-Mule) into a charset codepoint.  CHARSET will
-   be nil if no conversion possible. */
+/* Convert a character in the internal string representation into a charset
+   codepoint.  CHARSET will be nil if no conversion possible. */
 DECLARE_INLINE_HEADER (
 void
 itext_to_charset_codepoint_raw (const Ibyte *ptr,
@@ -677,17 +677,11 @@ itext_to_charset_codepoint_raw (const Ibyte *ptr,
 /* Convert a character in the internal string representation into a charset
    codepoint.  CHARSET will be nil if no conversion possible.
 
-   Under Unicode-internal:
-
    Requires a precedence list of charsets, to determine the order that
    charsets are checked for conversion codepoints.  Also takes a predicate
    to determine which charsets to check when looking for mappings; it's
    passed a charset object and should return non-zero if the charset should
    be checked.  If predicate is NULL, check all charsets.
-
-   Under old-Mule:
-
-   Ignores PRECARRAY and PREDICATE.
  */
 DECLARE_INLINE_HEADER (
 void

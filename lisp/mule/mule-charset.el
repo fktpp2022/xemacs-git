@@ -938,10 +938,11 @@ This is intended to be called from `make-charset'."
 
 ;; NOTE NOTE NOTE NOTE NOTE:
 ;;
-;; We must define these charsets FIRST if we want them to end up with
-;; "official" rather than "private" ID's under old-Mule.  This matters in
-;; that charsets with official ID's are stored more efficiently (with one
-;; less byte) than charsets with private ID's.
+;; Historically, we had to define these charsets FIRST if we wanted them to
+;; end up with "official" rather than "private" ID's under the retired
+;; old-Mule representation. This mattered in that charsets with official
+;; ID's were stored more efficiently (with one less byte) than charsets
+;; with private ID's.  This is no longer the case.
 
 ;; Old comment, may not be completely accurate: [[ We also put many
 ;; charsets here, rather than in the individual files devoted to particular
@@ -1279,8 +1280,8 @@ French, and Finnish languages in addition.\"")
 
 ;; APPROPRIATE FILE: vietnamese.el
 ;; CAN'T BE DEFINED THERE BECAUSE: The sample text in the file has
-;; Vietnamese chars.  In old-Mule, they will end up in a JIT charset unless
-;; the charset is already defined.
+;; Vietnamese chars.  Under old-Mule, they would end up in a JIT charset
+;; unless the charset was already defined.
 
 ;; Vietnamese VISCII.  VISCII is 1-byte character set which contains
 ;; more than 96 characters.  Since Emacs can't handle it as one

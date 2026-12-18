@@ -489,11 +489,11 @@ put_char_table (Lisp_Object chartab, Ichar start, Ichar end, Lisp_Object val)
   /* DO NOT check to see whether START and END are valid Ichars.  They
      might not be (e.g. if we pass `t' to `put-char-table' so as to set
      all characters, this function gets called with ICHAR_MAX as the value
-     of END.  Under old-Mule, that isn't valid.  We go ahead and ignore the
-     fact that we may be setting values for invalid characters.  It won't
-     be a problem when retrieving values either, since when retrieving we
-     will always be passed valid Ichars.  Only when mapping do we have
-     to worry, and then we find the nearest valid Ichar up or down. */
+     of END.  We go ahead and ignore the fact that we may be setting
+     values for invalid characters.  It won't be a problem when retrieving
+     values either, since when retrieving we will always be passed valid
+     Ichars.  Only when mapping do we have to worry, and then we find the
+     nearest valid Ichar up or down. */
 
 
   levels = CHARTAB_LEVELS (XCHAR_TABLE_LEVELS (chartab));
@@ -905,10 +905,10 @@ char_table_hash (Lisp_Object obj, int depth, Boolint equalp)
     {
       /* #### We should really hash less in some of the higher realms but try
 	 to get at least one value from each of the defined Unicode ranges.
-	 Note that we cannot do charset lookups like we do below for old-Mule
-	 because computed hash values for a particular object need to be the
-	 same throughout the lifetime of the program, whereas they would
-	 change if the Unicode-to-charset tables are changed. */
+	 Note that we cannot do charset lookups here because computed hash
+	 values for a particular object need to be the same throughout the
+	 lifetime of the program, whereas they would change if the
+	 Unicode-to-charset tables are changed. */
       /* Hash some random extended Latin characters */
       for (ch = 260; ch <= 500; ch += 10)
 	hashval = HASH2 (hashval, hash_raw_chartab_val (ch, obj, depth,

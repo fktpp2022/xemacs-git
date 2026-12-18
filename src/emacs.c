@@ -2359,11 +2359,11 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       else
 	{
 	  Vinvocation_path = split_env_path ("PATH", NULL);
-          /* There is a bootstrapping issue on old-Mule if there are any
-             non-ASCII, non-Latin-1 executables in PATH, which issue
-             locate_file_without_hash() works around.
-             Old-Mule is still really shafted if its pathname is non-ASCII
-             non-Latin-1 and argv[0] is a non-absolute path. */
+          /* This walks PATH looking for Vinvocation_name without first
+             converting through the Unicode tables; those tables are not
+             initialized this early.  Under the retired old-Mule
+             representation (#217) this also worked around a bootstrapping
+             issue with non-ASCII, non-Latin-1 executables in PATH. */
 	  locate_file_without_hash (Vinvocation_path, Vinvocation_name,
                                     Vlisp_EXEC_SUFFIXES,
                                     &Vinvocation_directory, X_OK);

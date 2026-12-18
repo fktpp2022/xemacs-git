@@ -2888,10 +2888,8 @@ DEFINE_CODING_SYSTEM_TYPE_WITH_DATA (unicode);
 void
 decode_unicode_to_dynarr (int ucs, unsigned_char_dynarr *dst)
 {
-  /* CONVERR_SUCCEED always produces an Ichar (substituting when the
-     codepoint has no just-in-time slot left), so undecodable input is
-     silently replaced rather than signalled. */
-  /* Just-in-time Ichar allocation is scoped to current_buffer. */
+  /* A valid codepoint always produces an Ichar (see
+     filtered_unicode_to_ichar), so no failure path is reachable here. */
   Ichar chr = buffer_unicode_to_ichar (ucs, current_buffer, CONVERR_SUCCEED);
   Dynarr_add_ichar (dst, chr);
 }
@@ -4042,8 +4040,6 @@ vars_of_unicode (void)
 Vector describing the X11 registries searched when using fallback fonts.
 
 "Fallback fonts" here includes by default those fonts used by redisplay
-when displaying JIT charsets (used in non-Unicode-internal for holding
-Unicode codepoints that can't be otherwise represented), and those used
 when no font matching the charset's registries property has been found
 (that is, they're probably Mule-specific charsets like Ethiopic or IPA).
 */ );

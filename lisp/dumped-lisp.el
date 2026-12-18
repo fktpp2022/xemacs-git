@@ -174,7 +174,7 @@ in dumped-lisp.el and is not itself listed.")
        ;; the built-in charsets.
        "unicode"
 	;;;;;;;;;;;;;;;;;; MULE support
-       "mule/mule-charset" ;; needs to load after unicode in old-Mule
+       "mule/mule-charset" ;; historically needed to load after unicode in old-Mule
        "mule/mule-cmds" ; to sync with Emacs 20.1
        "mule/mule-coding"
        "mule/mule-composite-stub"
@@ -236,7 +236,8 @@ in dumped-lisp.el and is not itself listed.")
        (if (valid-console-type-p 'mswindows)
 	 "mule/mule-msw-init-late")
 
-       ;; in old-Mule, must be loaded after all charsets created
+       ;; Historically, in old-Mule, this had to be loaded after all
+       ;; charsets were created.
        (if (and (featurep 'use-unidata-case-tables))
 	 "mule/uni-case-conv")
        "mule/digit"

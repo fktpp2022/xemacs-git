@@ -202,10 +202,10 @@ try_to_derive_character (int c1, int c2, int dimension,
       if (XCHARSET_DIMENSION (charset) == dimension &&
 	  valid_charset_codepoint_p (charset, c1, c2))
 	{
-	  /* Try to convert directly.  Under Unicode-internal, this just does
-	     the conversion.  Under old-Mule, this only works for encodable
-	     charsets and only when the character is encoded using the
-	     same charset. */
+	  /* Try to convert directly.  Under Unicode-internal this just does
+	     the conversion; historically, under old-Mule, this only worked
+	     for encodable charsets and only when the character was encoded
+	     using the same charset. */
 	  if ((ich = charset_codepoint_to_ichar (charset, c1, c2,
 						 CONVERR_FAIL)) >= 0)
 	    break;
@@ -459,9 +459,9 @@ multibyte_encode (struct coding_stream *str, const Ibyte *src,
 	}
 
       /* Logic here similar to the logic in try_to_derive_character().
-	 Under Unicode-internal, just try directly to derive a
-	 codepoint.  Under old-Mule, for each charset, first try to
-	 derive a codepoint directly, then through Unicode unification.
+	 Under Unicode-internal, we just try directly to derive a
+	 codepoint.  Historically, under old-Mule, we would try for each
+	 charset, first directly, then through Unicode unification.
       */
       ichar_to_charset_codepoint (ich, precarr, &charset,
 				  &c1, &c2, CONVERR_FAIL);
@@ -480,9 +480,9 @@ multibyte_encode (struct coding_stream *str, const Ibyte *src,
 				     XCHARSET_DIMENSION (charset),
 				     precarr);
 	  /* Under Unicode-internal, the conversion the other way
-	     needs to produce the same character.  Under old-Mule,
-	     it's OK if the characters are different as long as they
-	     unify under Unicode. */
+	     needs to produce the same character.  (Under the retired
+	     old-Mule representation it was OK if the characters were
+	     different as long as they unified under Unicode.) */
 	  if (ich != other_way)
 	    charset = Qnil;
 	}
@@ -3129,8 +3129,6 @@ iso2022_encode (struct coding_stream *str, const Ibyte *src,
 	  if (NILP (charset))
 	    {
 	      /* Then try any ISO2022-compatible charset */
-	      /* Just-in-time Ichar allocation is scoped to
-		 current_buffer. */
 	      buffer_filtered_ichar_to_charset_codepoint
 		(ich, current_buffer, charset_iso2022_compatible,
 		 &charset, &c1, &c2, CONVERR_FAIL);

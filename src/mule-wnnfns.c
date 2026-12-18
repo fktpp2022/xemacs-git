@@ -2005,7 +2005,7 @@ m2w (Ibyte *mp, w_char *wp)
       int c1, c2;
       int ch;
 
-      /* Just-in-time Ichar allocation is scoped to current_buffer. */
+      /* Uses the current buffer's Unicode precedence array. */
       buffer_itext_to_charset_codepoint (mp, current_buffer,
 					 &charset, &c1, &c2, CONVERR_FAIL);
       INC_IBYTEPTR (mp);

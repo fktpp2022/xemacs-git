@@ -149,9 +149,10 @@ static const struct sized_memory_description charset_lookup_description = {
   charset_lookup_description_1
 };
 
-/* Under old-Mule, when we run out of encodable ID's, we start using
-   non-encodable ID's, which are higher than any encodable ID.  Under
-   Unicode-internal, all charsets are assigned ID's from this pool.
+/* Historically, under old-Mule, when we ran out of encodable ID's, we
+   started using non-encodable ID's, which were higher than any encodable
+   ID.  Under Unicode-internal, all charsets are assigned ID's from this
+   pool.
    */
 static int next_non_encodable_charset_id;
 
@@ -344,13 +345,14 @@ get_charset_iso2022_type_1 (int dimension, int size0, int size1, int offset0,
 }
 
 /* Return the ISO-2022 type (94, 96, 94x94 or 96x96) charset, or -1 if not
-   ISO-2022 compatible.  NOTE: This is *NOT* the same as whether an
-   existing charset can be encoded in old-Mule.  That can only be
-   determined by looking at the charset ID and seeing if it's in the
-   encodable range (i.e. <= MAX_ENCODABLE_CHARSET_ID).  Encodable
-   charsets may not be ISO-2022 compatible (e.g. no final) and ISO-2022
-   compatible charsets may not encodable (e.g. no more charset ID's
-   in the encodable range). */
+   ISO-2022 compatible.  NOTE: compatibility here is decided purely by the
+   charset's shape -- dimension, size, offset and final (see
+   get_charset_iso2022_type_1()) -- and says nothing about the charset's ID
+   or about which coding systems actually designate the charset.
+   (Historically this was contrasted with "encodable in old-Mule", which
+   was a separate, ID-based property; encodable charsets could fail this
+   test and vice versa.  That property went with the retired old-Mule
+   representation, #217.) */
 
 int
 get_charset_iso2022_type (Lisp_Object cs)
