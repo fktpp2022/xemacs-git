@@ -62,12 +62,20 @@ Common options (full list in `cmake/XEmacsOptions.cmake`):
 | `XEMACS_INSTALL_LISP` | ON | install lisp |
 | `XEMACS_INSTALL_INFO` | ON | install info |
 | `XEMACS_MAIL_LOCKING` | `dot` | `lockf`, `flock`, `dot`, `file`, `locking`, `mmdf`, `pop` |
+| `XEMACS_WITH_DEBUG` | ON | debug-log code; `OFF` removes it |
 
 Multilingual (Mule) support is always enabled and is not a build option.
 
 Native dialogs and native widgets are not supported by the CMake build;
 `-DXEMACS_WITH_DIALOGS=ON` or `-DXEMACS_WITH_WIDGETS=ON` fail at
 configure time.
+
+`XEMACS_WITH_DEBUG=ON` (default) compiles the debug-log code in but keeps it
+silent until the environment variable `XEMACS_DEBUG_LOGS` or the Lisp
+variable `debug-logs` turns it on; `XEMACS_WITH_DEBUG=OFF` removes the code
+entirely.  A release build must contain no debug-log strings:
+`strings bin/xemacs | grep -c 'async-tick\|event-wakeup' || true` prints 0
+(the `release-no-debug` CI job asserts this).
 
 ## Auxiliary paths and `site-init.el`
 

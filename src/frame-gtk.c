@@ -683,8 +683,11 @@ size_allocate_cb (GtkWidget *w, GtkAllocation *allocation,
   f->pixwidth = allocation->width;
   f->pixheight = allocation->height;
 
-  debug_out ("frame size allocation  %d %d\n", allocation->width,
-             allocation->height);
+#ifdef DEBUG_XEMACS
+  if (debug_logs)
+    debug_out ("frame size allocation  %d %d\n", allocation->width,
+               allocation->height);
+#endif
 
 /*   if (FRAME_GTK_TEXT_WIDGET (f)->window) */
 /*     { */
@@ -705,14 +708,20 @@ size_request_cb (GtkWidget *w, GtkRequisition *req,
   if (!GTK_IS_FIXED (w))
     return TRUE;
 
-  debug_out ("frame size request  %d %d\n", req->width, req->height);
+#ifdef DEBUG_XEMACS
+  if (debug_logs)
+    debug_out ("frame size request  %d %d\n", req->width, req->height);
+#endif
 
   // FRAME_PIXWIDTH (f)  = allocation->width;
   // FRAME_PIXHEIGHT (f)  = allocation->height;
   req->width  = FRAME_PIXWIDTH (f);
   req->height = FRAME_PIXHEIGHT (f);
 
-  debug_out ("frame size request  %d %d\n", req->width, req->height);
+#ifdef DEBUG_XEMACS
+  if (debug_logs)
+    debug_out ("frame size request  %d %d\n", req->width, req->height);
+#endif
 
   /*   if (FRAME_GTK_TEXT_WIDGET (f)->window) */
   /*     { */

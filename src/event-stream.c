@@ -296,9 +296,11 @@ external_debugging_print_event (const Ascbyte *event_description,
 #define DEBUG_PRINT_EMACS_EVENT(string, event)
 #endif
 
-/* Debug logging macro for event stream — compiled out in release builds */
+/* Debug logging macro for event stream — compiled out in release builds,
+   runtime-gated by `debug-logs' */
 #ifdef DEBUG_XEMACS
-#define EVENT_DEBUG(...) stderr_out (__VA_ARGS__)
+#define EVENT_DEBUG(...)                                        \
+  do { if (debug_logs) stderr_out (__VA_ARGS__); } while (0)
 #else
 #define EVENT_DEBUG(...) ((void)0)
 #endif

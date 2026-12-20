@@ -1607,7 +1607,10 @@ emacs_shell_event_handler (GtkWidget *UNUSED (wid),
 
     if (ignore_p)
       {
-	stderr_out ("Ignoring event... (%s)\n", event_name (event));
+#ifdef DEBUG_XEMACS
+	if (debug_logs)
+	  stderr_out ("Ignoring event... (%s)\n", event_name (event));
+#endif
 	Fdeallocate_event (lisp_event);
 	return (FALSE);
       }

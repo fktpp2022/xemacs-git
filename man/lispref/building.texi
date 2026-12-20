@@ -17,6 +17,7 @@ aspects related to the internals of XEmacs.
 @menu
 * Building XEmacs::     How to preload Lisp libraries into XEmacs.
 * Garbage Collection::  Reclaiming space for Lisp objects no longer used.
+* Debug Logging::       Turning the compiled-in debug logs on and off.
 @end menu
 
 @node Building XEmacs, Garbage Collection, Building XEmacs and Object Allocation, Building XEmacs and Object Allocation
@@ -430,4 +431,29 @@ allocated.
 @defvar debug-allocation-backtrace
 Length (in stack frames) of short backtrace printed out by
 @code{debug-allocation}.
+@end defvar
+
+@node Debug Logging,  , Garbage Collection, Building XEmacs and Object Allocation
+@subsection Debug Logging
+@cindex debug logging
+@cindex XEMACS_DEBUG_LOGS
+
+@defvar debug-logs
+Non-zero means the async scheduler, event stream and platform debug
+logs write to stderr.  Default is @code{0}, so a normal interactive
+XEmacs run writes nothing to the console's standard error.
+
+This variable exists only in builds configured with
+@code{XEMACS_WITH_DEBUG=ON} (the default); in release builds
+(@code{XEMACS_WITH_DEBUG=OFF}) it is unbound and the debug-log code
+and its format strings are absent from the binary.
+
+The environment variable @env{XEMACS_DEBUG_LOGS} seeds this value at
+startup; setting this variable overrides it.  Presence of the
+environment variable enables logging; the values @samp{0}, @samp{off}
+and @samp{false} (case-insensitive) disable it.  Changing the
+environment variable after startup has no effect.
+
+This is distinct from @code{debug-emacs-events}, which remains its own
+switch.
 @end defvar

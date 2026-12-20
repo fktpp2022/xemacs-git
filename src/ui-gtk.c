@@ -180,7 +180,10 @@ import_gtk_object_internal (GType the_type)
 {
   //GType original_type = the_type;
   int first_time = 1;
-  stderr_out ("import_gtk_object_internal %s\n", g_type_name (the_type));
+#ifdef DEBUG_XEMACS
+  if (debug_logs)
+    stderr_out ("import_gtk_object_internal %s\n", g_type_name (the_type));
+#endif
   do
     {
       /* Register the type before we do anything else with it... */
@@ -355,8 +358,9 @@ import_gtk_flags_internal (GType the_type)
                                make_fixnum (val->value),
                                Vgtk_flags);
 #if DEBUG_XEMACS
-          debug_out("flag %s %s => %d\n", val->value_nick, val->value_name,
-                    val->value);
+          if (debug_logs)
+            debug_out("flag %s %s => %d\n", val->value_nick, val->value_name,
+                      val->value);
 #endif
         }
     }
@@ -450,8 +454,9 @@ import_gtk_enumeration_internal (GType the_type)
                                           make_fixnum (val->value),
                                           Vgtk_enumerations);
 #if DEBUG_XEMACS
-              debug_out("enum %s (%s) => %d\n", val->value_nick,
-                        val->value_name, val->value);
+              if (debug_logs)
+                debug_out("enum %s (%s) => %d\n", val->value_nick,
+                          val->value_name, val->value);
 #endif
             }
         }
@@ -468,7 +473,8 @@ import_gtk_type (GType t)
     return value;
 
 #ifdef DEBUG_XEMACS
-  stderr_out ("import_gtk_type %d %s\n", (unsigned int)t, g_type_name(t));
+  if (debug_logs)
+    stderr_out ("import_gtk_type %d %s\n", (unsigned int)t, g_type_name(t));
 #endif
   value = Qnil;
 
@@ -790,8 +796,9 @@ Import a function into the XEmacs namespace.
 #if DEBUG_XEMACS
   else
     {
-      stderr_out ("Found function  %s\n",
-                  LISP_STRING_TO_EXTERNAL (name, Qnative));
+      if (debug_logs)
+        stderr_out ("Found function  %s\n",
+                    LISP_STRING_TO_EXTERNAL (name, Qnative));
     }
 #endif
   
@@ -865,7 +872,8 @@ Import a function into the XEmacs namespace.
 #if DEBUG_XEMACS
   else
     {
-      stderr_out("Using marshaller %s\n", XSTRING_DATA(marshaller));
+      if (debug_logs)
+        stderr_out("Using marshaller %s\n", XSTRING_DATA(marshaller));
     }
 #endif
   FFI_N_ARGS (data) = n_args;

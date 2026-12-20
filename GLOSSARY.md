@@ -136,6 +136,12 @@ _Avoid_: integration test, e2e
 A human running a fixed checklist by eye on a real frame, and the only judge of appearance — glyph shapes, alignment, empty boxes.
 _Avoid_: manual test, visual check, QA pass
 
+**Console clean**:
+A session that writes nothing to the terminal's standard error: no debug logs, no recurring diagnostics, no startup warnings. A normal startup of a working install is console clean — the only stderr a default build produces today is the debug-log spam this effort removes.
+_Avoid_: quiet console, silent startup, clean output
+
+## Tree and documents
+
 ## Tree and documents
 
 Vocabulary for the tree's multilingual feature, its build path, and its document classes.

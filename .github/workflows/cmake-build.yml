@@ -30,3 +30,34 @@ jobs:
 
       - name: Module load test
         run: ctest --test-dir build --output-on-failure -R '^module-tests$'
+
+  release-no-debug:
+    # Release cut: the debug-log code and its strings must be gone.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texinfo \
+            libicu-dev libcurl4-openssl-dev \
+            libx11-dev libxt-dev libxmu-dev libxpm-dev libxft-dev \
+            libfontconfig1-dev libfreetype-dev \
+            libpng-dev libjpeg-dev libtiff-dev libgif-dev \
+            libncurses-dev
+
+      - name: Configure without debug
+        run: |
+          cmake -S . -B build-release -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DXEMACS_WITH_DEBUG=OFF
+
+      - name: Build
+        run: cmake --build build-release -j"$(nproc)"
+
+      - name: Assert debug-log strings absent
+        run: |
+          n=$(strings build-release/bin/xemacs | grep -c 'async-tick\|event-wakeup')
+          echo "occurrences: $n"
+          [ "$n" -eq 0 ]

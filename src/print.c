@@ -3028,6 +3028,33 @@ syms_of_print (void)
   DEFSUBR (Fwith_output_to_temp_buffer);
 }
 
+#ifdef DEBUG_XEMACS
+EMACS_INT debug_logs;
+
+/* presence enables; 0/off/false (case-insensitive) disable */
+static int
+debug_logs_from_env (void)
+{
+  const char *v = getenv ("XEMACS_DEBUG_LOGS");
+  if (!v)
+    return 0;
+  if (!ascii_strcasecmp (v, "0") || !ascii_strcasecmp (v, "off")
+      || !ascii_strcasecmp (v, "false"))
+    return 0;
+  return 1;
+}
+#endif
+
+/* vars_of_print runs only at dump time; this counterpart runs at every
+   startup of a dumped XEmacs (emacs.c, after successful pdump_load).  */
+#ifdef DEBUG_XEMACS
+void
+reinit_complex_vars_of_print (void)
+{
+  debug_logs = debug_logs_from_env ();
+}
+#endif
+
 void
 vars_of_print (void)
 {
@@ -3167,4 +3194,16 @@ generally be bound with `let' rather than set.  (See `display-message'.)
      string automatically. */
   alternate_do_size = 5000;
   alternate_do_string = xnew_array (CIbyte, 5000);
+
+#ifdef DEBUG_XEMACS
+  DEFVAR_INT ("debug-logs", &debug_logs /*
+Non-zero means the async scheduler, event stream and platform debug
+logs write to stderr.  Default is 0.  The environment variable
+XEMACS_DEBUG_LOGS seeds this value at startup; setting this variable
+overrides it.  See also `debug-emacs-events', which is a separate
+switch.  This variable exists only in builds configured with
+XEMACS_WITH_DEBUG=ON.
+*/ );
+  debug_logs = 0;
+#endif
 }

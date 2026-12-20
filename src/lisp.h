@@ -1829,6 +1829,11 @@ enum Lisp_Type
 #define XPNTR(x) ((void *) XPNTRVAL(x))
 
 #ifdef DEBUG_XEMACS
+/* Runtime gate for the debug logs (ASYNC_DEBUG, EVENT_DEBUG, platform
+   sites); seeded from XEMACS_DEBUG_LOGS at startup, overridable from
+   Lisp as `debug-logs'.  EMACS_INT (= Fixnum) storage: that is what
+   DEFVAR_INT forwards through (an int here corrupts memory).  */
+extern EMACS_INT debug_logs;
 extern MODULE_API Boolint debug_issue_ebola_notices;
 MODULE_API int eq_with_ebola_notice (Lisp_Object, Lisp_Object);
 #define EQ_WITH_EBOLA_NOTICE(obj1, obj2)				\

@@ -17,9 +17,11 @@ extern void async_http_tick (void);
 extern void async_http_mark_requests (void);
 #endif
 
-/* Debug logging macro — compiled out in release builds */
+/* Debug logging macro — compiled out in release builds,
+   runtime-gated by `debug-logs' */
 #ifdef DEBUG_XEMACS
-#define ASYNC_DEBUG(...) stderr_out (__VA_ARGS__)
+#define ASYNC_DEBUG(...)                                        \
+  do { if (debug_logs) stderr_out (__VA_ARGS__); } while (0)
 #else
 #define ASYNC_DEBUG(...) ((void)0)
 #endif

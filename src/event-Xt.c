@@ -3097,8 +3097,9 @@ Xt_timeout_to_emacs_event (Lisp_Event *emacs_event)
 
   interval_id = (EMACS_INT) STORE_LISP_IN_VOID (timeout);
 #ifdef DEBUG_XEMACS
-  stderr_out ("[Xt-timeout] to_emacs_event: timeout=%p interval_id=%ld\n",
-             (void *)timeout, (long)interval_id);
+  if (debug_logs)
+    stderr_out ("[Xt-timeout] to_emacs_event: timeout=%p interval_id=%ld\n",
+                (void *)timeout, (long)interval_id);
 #endif
 
   /* timeout events have nil as channel */

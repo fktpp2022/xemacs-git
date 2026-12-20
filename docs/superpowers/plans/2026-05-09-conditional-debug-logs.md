@@ -1,5 +1,13 @@
 # Conditional Compile Debug Logs Implementation Plan
 
+> **Superseded (2026-12-20):** the compile-time-only answer below was
+> superseded by the runtime `debug-logs` opt-in
+> (`docs/planning/quiet-console-stderr.md`): debug builds keep the code
+> compiled in but silent unless `XEMACS_DEBUG_LOGS` / `debug-logs`
+> turns it on.  The compile-time cut remains the release path
+> (`XEMACS_WITH_DEBUG=OFF`), and this plan's Task 4 grep lives on as
+> the release-build acceptance check (CI job `release-no-debug`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Wrap all stderr debug logs with DEBUG_XEMACS conditional compilation for best performance in release builds
