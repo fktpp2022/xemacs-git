@@ -31,6 +31,9 @@ jobs:
       - name: Module load test
         run: ctest --test-dir build --output-on-failure -R '^module-tests$'
 
+      - name: Console-clean acceptance test
+        run: ctest --test-dir build --output-on-failure -R '^console-clean-tests$'
+
   release-no-debug:
     # Release cut: the debug-log code and its strings must be gone.
     runs-on: ubuntu-latest
@@ -57,7 +60,11 @@ jobs:
         run: cmake --build build-release -j"$(nproc)"
 
       - name: Assert debug-log strings absent
+        # grep -q, not grep -c: under `bash -e`, grep -c exits 1 on zero
+        # matches, which would fail this step in the success case.
         run: |
-          n=$(strings build-release/bin/xemacs | grep -c 'async-tick\|event-wakeup')
-          echo "occurrences: $n"
-          [ "$n" -eq 0 ]
+          if strings build-release/bin/xemacs | grep -qE 'async-tick|event-wakeup'; then
+            echo "FAIL: debug-log strings present in release binary"
+            exit 1
+          fi
+          echo "release binary is clean"
