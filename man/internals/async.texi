@@ -94,7 +94,8 @@ rather than swapping to @code{caller_ctx}.
 @item stack
 @code{unsigned char *} — the @code{malloc}'d private C stack for this
 coroutine.  Default size is 256@tie{}KB; configurable via the Lisp
-variable @code{async-coroutine-stack-size}.
+variable @code{async-coroutine-stack-size}.  Values below 64@tie{}KB
+are clamped up to that floor.
 
 @item stack_size
 @code{Bytecount} — the allocated size of @code{stack} in bytes.
@@ -328,12 +329,21 @@ each side of the swap sees its own previously-saved register state.
   @strong{AArch64 support.}  @file{src/coro-asm.S} also contains an
 AArch64 implementation that saves and restores the equivalent integer
 callee-saved registers (@code{x19}–@code{x28}, @code{x29}/@code{lr}) and
-the eight FP callee-saved registers (@code{d8}–@code{d15}).
+the FP callee-saved registers.  Under AAPCS64 only the low 64 bits of
+@code{v8}–@code{v15} (@code{d8}–@code{d15}) are preserved; Apple's
+arm64 ABI preserves the full 128 bits (@code{q8}–@code{q15}).  The
+architecture selection and the frame sizes derived from it live in
+@file{src/coro-frame.h}, shared by @code{coro_spawn} and
+@file{src/coro-asm.S}.
 
   @strong{Stack alignment.}  The System V AMD64 ABI requires @code{%rsp}
 to be 16-byte aligned immediately before a @code{call} instruction (and
 therefore 8-byte aligned at function entry due to the pushed return
 address).  @code{coro_spawn} pads the initial stack pointer accordingly.
+On AArch64, AAPCS64 requires @code{sp} to be 16-byte aligned;
+@code{coro_spawn} builds its frame off a 16-byte-aligned stack top with a
+frame size that is a multiple of 16, and @code{coro_swap}'s pops leave
+@code{sp} at that stack top before @code{ret} branches to the trampoline.
 
 @node Per-Coroutine specpdl, Async GC Integration, Context Switching, Async Scheduler Internals
 @section Per-Coroutine @code{specpdl}
