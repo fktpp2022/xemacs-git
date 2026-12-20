@@ -334,12 +334,6 @@ Configuration: @EMACS_CONFIGURATION@
   GMP (bignum): no
 @endif@
 
-@if(HAVE_GNOME)@
-  GNOME: yes
-@else@
-  GNOME: no
-@endif@
-
 @if(HAVE_CDE)@
   CDE drag and drop: yes
 @else@

@@ -34,16 +34,6 @@
 
 (defvar build-error 0)
 
-(when (featurep 'tooltalk)
-  (condition-case nil
-      (package-require 'tooltalk 1.0)
-    (t (progn
-	 ;; (setq build-error 1)
-	 (lwarn 'tooltalk 'alert
-	   "Warning:  This XEmacs is built with tooltalk support but
-does not have a tooltalk package installed.  Without the
-tooltalk lisp package, Tooltalk support is broken.")))))
-
 (when (featurep 'sparcworks)
   (condition-case nil
       (package-require 'Sun 1.0)

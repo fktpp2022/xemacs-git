@@ -2068,9 +2068,6 @@ protocol. GNU Emacs 20 supports only the XIM protocol. Both Emacsen
 support the Quail family of input methods (implemented in LISP) for many
 languages.
 
-XEmacs provides support for ToolTalk on systems that have
-it.
-
 @item Packaged LISP Libraries
 Many more packages are provided standard with XEmacs than with GNU Emacs
 19 or 20.
@@ -2653,9 +2650,6 @@ Display time & date on the modeline.
 
 @item tm
 Emacs MIME support. Not needed for gnus >= 5.8.0.
-
-@item tooltalk
-Support for building with Tooltalk.
 
 @item tpu
 DEC EDIT/TPU support.
@@ -8271,10 +8265,6 @@ XEmacs and put the following in one of your startup files
 (e.g. site-start.el or .emacs):
 
 @lisp
-(when (featurep 'tooltalk)
-  (load "tooltalk-macros")
-  (load "tooltalk-util")
-  (load "tooltalk-init"))
 (when (featurep 'sparcworks)
   (load "sunpro-init")
   (load "ring")

@@ -48,7 +48,6 @@ typedef struct {		/* new fields for ExternalClient widget */
     char *emacs_procid;         
     XtCallbackList shell_ready_callback;
     String shell_name;
-    Bool use_tooltalk;
 } ExternalClientPart;
 
 typedef struct _ExternalClientRec {	/* full instance record */

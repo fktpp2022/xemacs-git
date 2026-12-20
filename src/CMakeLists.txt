@@ -269,6 +269,12 @@ if(CLASH_DETECTION)
   set(SRC_CLASH_DETECTION_SOURCES filelock.c)
 endif()
 
+if(HAVE_SOCKS) 
+  list(APPEND XEMACS_LINK_LIBRARIES ${SOCKS_LIBRARIES}) 
+endif()
+if(EXTERNAL_WIDGET) 
+  list(APPEND SRC_ALL_SOURCES extw-Xt.c extw-Xlib.c ExternalClient-Xlib.c) 
+endif()
 if(HAVE_GPM)
   set(SRC_GPM_SOURCES gpmevent.c)
 endif()
@@ -293,16 +299,23 @@ if(HAVE_MALLOC_WARNING)
   set(SRC_MALLOC_WARNING_SOURCES vm-limit.c)
 endif()
 
-if(TOOLTALK)
-  set(SRC_TOOLTALK_SOURCES tooltalk.c)
-endif()
-
 if(HAVE_BALLOON_HELP)
   set(SRC_BALLOON_HELP_SOURCES balloon_help.c balloon-x.c)
 endif()
 
 if(HAVE_NATIVE_SOUND)
   set(SRC_NATIVE_SOUND_SOURCES linuxplay.c miscplay.c)
+endif()
+
+set(SRC_SOUND_BACKEND_SOURCES)
+if(HAVE_ALSA_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES alsaplay.c)
+endif()
+if(HAVE_NAS_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES nas.c)
+endif()
+if(HAVE_ESD_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES esd.c)
 endif()
 
 set(SRC_NUMBER_SOURCES
@@ -413,16 +426,16 @@ if(SRC_MALLOC_WARNING_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_MALLOC_WARNING_SOURCES})
 endif()
 
-if(SRC_TOOLTALK_SOURCES)
-  list(APPEND SRC_ALL_SOURCES ${SRC_TOOLTALK_SOURCES})
-endif()
-
 if(SRC_BALLOON_HELP_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_BALLOON_HELP_SOURCES})
 endif()
 
 if(SRC_NATIVE_SOUND_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_NATIVE_SOUND_SOURCES})
+endif()
+
+if(SRC_SOUND_BACKEND_SOURCES)
+  list(APPEND SRC_ALL_SOURCES ${SRC_SOUND_BACKEND_SOURCES})
 endif()
 
 set(SRC_HEADERS
@@ -548,7 +561,6 @@ set(SRC_HEADERS
   sysdep.h
   sysdll.h
   text.h
-  tooltalk.h
   tls.h
   ui-gtk.h
   undo.h
@@ -645,10 +657,22 @@ if(HAVE_POSTGRESQL)
   list(APPEND XEMACS_LINK_LIBRARIES ${PostgreSQL_LIBRARIES})
 endif()
 
+if(HAVE_NAS_SOUND) 
+  list(APPEND XEMACS_LINK_LIBRARIES ${NAS_LIBRARIES}) 
+endif()
+if(HAVE_ESD_SOUND) 
+  list(APPEND XEMACS_LINK_LIBRARIES ${ESD_LIBRARIES}) 
+endif()
 if(HAVE_ALSA)
   list(APPEND XEMACS_LINK_LIBRARIES ${ALSA_LIBRARIES})
 endif()
 
+if(HAVE_SOCKS) 
+  list(APPEND XEMACS_LINK_LIBRARIES ${SOCKS_LIBRARIES}) 
+endif()
+if(EXTERNAL_WIDGET) 
+  list(APPEND SRC_ALL_SOURCES extw-Xt.c extw-Xlib.c ExternalClient-Xlib.c) 
+endif()
 if(HAVE_GPM)
   list(APPEND XEMACS_LINK_LIBRARIES ${GPM_LIBRARIES})
 endif()

@@ -447,10 +447,6 @@ Epoch 4.0 released August 27, 1990.
 #include "sysdll.h"
 #endif
 
-#ifdef TOOLTALK
-#include TT_C_H_FILE
-#endif
-
 #ifdef WIN32_ANY
 #include "console-msw.h"
 #endif
@@ -1587,10 +1583,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       SYMS_MACHINE;
 #endif
 
-#ifdef TOOLTALK
-      syms_of_tooltalk ();
-#endif
-
 #ifdef SUNPRO
       syms_of_sunpro ();
 #endif
@@ -2052,10 +2044,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       vars_of_mule_coding ();
 #ifdef HAVE_WNN
       vars_of_mule_wnn ();
-#endif
-
-#ifdef TOOLTALK
-      vars_of_tooltalk ();
 #endif
 
 #ifdef SUNPRO
@@ -3293,14 +3281,6 @@ shut_down_emacs (int sig, Lisp_Object stuff, int no_auto_save)
 #ifdef CLASH_DETECTION
   unlock_all_files ();
 #endif
-
-#ifdef TOOLTALK
-  tt_session_quit (tt_default_session ());
-#if 0
-  /* The following crashes when built on X11R5 and run on X11R6 */
-  tt_close ();
-#endif
-#endif /* TOOLTALK */
 }
 
 DEFUN_NORETURN ("kill-emacs", Fkill_emacs, 0, 1, "P", /*

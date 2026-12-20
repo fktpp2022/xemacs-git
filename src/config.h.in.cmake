@@ -29,13 +29,13 @@
 #cmakedefine TYPEOF @TYPEOF@
 #cmakedefine STACK_TRACE_EYE_CATCHER @STACK_TRACE_EYE_CATCHER@
 #cmakedefine INHIBIT_SITE_LISP 1
-/* #undef INHIBIT_SITE_MODULES */
+#cmakedefine INHIBIT_SITE_MODULES 1
 
 #define HAVE_UNIX_PROCESSES 1
 #cmakedefine HAVE_GLIBC 1
 #cmakedefine HAVE_LIBMCHECK 1
 /* #undef HAVE_MALLOC_WARNING */
-/* #undef REL_ALLOC */
+#cmakedefine REL_ALLOC 1
 
 #cmakedefine HAVE_ALLOCA 1
 #cmakedefine HAVE_ALLOCA_H 1
@@ -202,31 +202,31 @@
 /* #undef HAVE_XFACE */
 #cmakedefine HAVE_JPEG 1
 #cmakedefine HAVE_TIFF 1
-/* #undef HAVE_GIF */
+#cmakedefine HAVE_GIF 1
 #cmakedefine HAVE_PNG 1
-/* #undef HAVE_ZLIB */
+#cmakedefine HAVE_ZLIB 1
 
 /* Sound */
 #cmakedefine HAVE_NATIVE_SOUND 1
 #cmakedefine SOUNDCARD_H_FILE "@SOUNDCARD_H_FILE@"
-/* #undef HAVE_ALSA_SOUND */
-/* #undef HAVE_NAS_SOUND */
-/* #undef HAVE_ESD_SOUND */
+#cmakedefine HAVE_ALSA_SOUND 1
+#cmakedefine HAVE_NAS_SOUND 1
+#cmakedefine HAVE_ESD_SOUND 1
 
 /* Database */
-/* #undef HAVE_DBM */
-/* #undef HAVE_BERKELEY_DB */
-/* #undef HAVE_DATABASE */
-/* #undef HAVE_LDAP */
-/* #undef HAVE_POSTGRESQL */
+#cmakedefine HAVE_DBM 1
+#cmakedefine HAVE_BERKELEY_DB 1
+#cmakedefine HAVE_DATABASE 1
+#cmakedefine HAVE_LDAP 1
+#cmakedefine HAVE_POSTGRESQL 1
 
 /* XIM */
 #cmakedefine HAVE_XIM 1
 #cmakedefine XIM_XLIB 1
 /* #undef XIM_MOTIF */
-/* #undef HAVE_CANNA */
-/* #undef HAVE_WNN */
-/* #undef WNN6 */
+#cmakedefine HAVE_CANNA 1
+#cmakedefine HAVE_WNN 1
+#cmakedefine WNN6 1
 
 /* Toolkit */
 #cmakedefine HAVE_XAUTH 1
@@ -250,14 +250,14 @@
 /* #undef QUANTIFY */
 /* #undef PURIFY */
 /* #undef USE_VALGRIND */
-/* #undef EXTERNAL_WIDGET */
+#cmakedefine EXTERNAL_WIDGET 1
 
 #cmakedefine USE_GCC 1
 /* #undef USE_GPLUSPLUS */
 /* #undef USE_UNION_TYPE */
 
-/* #undef HAVE_CDE */
-/* #undef HAVE_DRAGNDROP */
+#cmakedefine HAVE_CDE 1
+#cmakedefine HAVE_DRAGNDROP 1
 #cmakedefine HAVE_WMCOMMAND 1
 #cmakedefine USE_XFONTSET 1
 
@@ -286,22 +286,23 @@
 /* #undef HAVE_ATHENA_I18N */
 
 /* TLS */
-/* #undef WITH_TLS */
+#cmakedefine WITH_TLS 1
 /* #undef HAVE_NSS */
 /* #undef HAVE_GNUTLS */
-/* #undef HAVE_OPENSSL */
+#cmakedefine HAVE_OPENSSL 1
 
 /* Number types */
-/* #undef WITH_NUMBER_TYPES */
-/* #undef WITH_GMP */
-/* #undef WITH_MPIR */
+#cmakedefine WITH_NUMBER_TYPES 1
+#cmakedefine WITH_GMP 1
+#cmakedefine WITH_MPIR 1
 /* #undef WITH_MP */
-/* #undef WITH_OPENSSL_BIGNUM */
+#cmakedefine WITH_OPENSSL_BIGNUM 1
 
-/* #undef HAVE_SOCKS */
-/* #undef HAVE_DNET */
-/* #undef IPV6_CANONICALIZE */
-/* #undef HAVE_GPM */
+#cmakedefine HAVE_SOCKS 1
+#cmakedefine DB_H_FILE "@DB_H_FILE@"
+#cmakedefine NDBM_H_FILE "@NDBM_H_FILE@"
+#cmakedefine IPV6_CANONICALIZE 1
+#cmakedefine HAVE_GPM 1
 
 /* Mail */
 /* #undef MAIL_USE_POP */
@@ -333,9 +334,7 @@
 #cmakedefine DUMP_IN_EXEC
 /* #undef SUNPRO */
 /* #undef USAGE_TRACKING */
-/* #undef TOOLTALK */
-/* #undef HAVE_TOOLTALK */
-/* #undef QUICK_BUILD */
+#cmakedefine QUICK_BUILD 1
 /* #undef BATCH_COMPILER_RUNS */
 
 #cmakedefine HAVE_MODULES 1

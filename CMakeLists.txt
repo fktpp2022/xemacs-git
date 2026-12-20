@@ -383,13 +383,6 @@ else()
   message(STATUS "  GTK: disabled")
 endif()
 
-# GNOME
-if(XEMACS_WITH_GNOME)
-  message(STATUS "  GNOME: enabled")
-else()
-  message(STATUS "  GNOME: disabled")
-endif()
-
 # MS Windows
 if(XEMACS_WITH_MSW)
   message(STATUS "  MS Windows: enabled")
@@ -429,7 +422,7 @@ message(STATUS "--- Dump ---")
 if(XEMACS_WITH_DUMP_IN_EXEC AND NOT WIN32)
   message(STATUS "  DUMP_IN_EXEC: enabled (embedding dump data into executable)")
 else()
-  message(STATUS "  DUMP_IN_EXEC: disabled")
+  message(STATUS "  DUMP_IN_EXEC: disabled (embedding not yet implemented in CMake)")
 endif()
 message(STATUS "")
 

@@ -65,7 +65,7 @@ Common options (full list in `cmake/XEmacsOptions.cmake`):
 
 Multilingual (Mule) support is always enabled and is not a build option.
 
-Native dialogs and native widgets are not supported by the CMake build;
+Native dialogs, native widgets, LDAP, and PostgreSQL are not supported by the CMake build;
 `-DXEMACS_WITH_DIALOGS=ON` or `-DXEMACS_WITH_WIDGETS=ON` fail at
 configure time.
 
