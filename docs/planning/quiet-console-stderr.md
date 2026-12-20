@@ -1,5 +1,7 @@
 # Quiet console stderr after XEmacs starts — implementation handoff spec
 
+> **Implemented 2026-12-20** in commits `13af6803d` + `d83d8f719` (review fixes). Two necessary deviations from the change list: `debug_logs` storage is `EMACS_INT` (DEFVAR_INT forwards through `Fixnum *`; plain `int` corrupts memory), and the env seed runs in `reinit_complex_vars_of_print()` after `pdump_load` (`vars_of_print` executes only at dump time in a dumped XEmacs).
+
 Produced by wayfinder map [Quiet console stderr after XEmacs starts](https://github.com/fktpp2022/xemacs-git/issues/248) (2026-12-20). Every decision behind this spec is closed and linked from the map; this document is self-contained — an implementer needs nothing else.
 
 ## Goal
