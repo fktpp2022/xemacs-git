@@ -2,6 +2,7 @@
 #include <config.h>
 #include "lisp.h"
 #include "async-scheduler.h"
+#include "coro-frame.h"
 #include "events.h"
 #include "systime.h"
 #include "gc.h"
@@ -51,6 +52,15 @@ extern struct gcpro *gcprolist;
 
 /* Default coroutine stack size: 256KB */
 #define CORO_DEFAULT_STACK_SIZE (256 * 1024)
+
+/* Minimum coroutine stack size.  coro_spawn writes the initial coro_swap
+   frame just below the top of the malloc'd buffer (up to 224 bytes on Apple
+   aarch64, 160 on AAPCS64, 64 on x86-64), and the coroutine then runs the
+   whole Lisp interpreter on this stack.  A value below the frame size would
+   underflow the buffer; values from there up to 64KB leave too little stack
+   for the interpreter.  64KB is a conservative floor: smaller user values
+   are clamped up. */
+#define CORO_MIN_STACK_SIZE (64 * 1024)
 
 /* Initial per-coroutine specpdl size (entries).  XEmacs uses 50 by default;
    we use 200 to handle deeper binding stacks. */
@@ -367,6 +377,8 @@ coro_spawn (Lisp_Object fn, Lisp_Object arg)
   Bytecount stack_size = Vasync_coroutine_stack_size > 0
     ? Vasync_coroutine_stack_size
     : CORO_DEFAULT_STACK_SIZE;
+  if (stack_size < CORO_MIN_STACK_SIZE)
+    stack_size = CORO_MIN_STACK_SIZE;
 
   c->stack = (unsigned char *) xmalloc (stack_size);
   c->stack_size = stack_size;
@@ -437,25 +449,47 @@ coro_spawn (Lisp_Object fn, Lisp_Object arg)
   c->saved_condition_handlers_head     = Qnil;
   c->saved_condition_handlers_boundary = Qnil;
 
-  /* Set up initial stack frame.
-     coro_swap on x86-64 pops: r15, r14, r13, r12, rbx, rbp then does ret.
-     So the stack (growing downward) must look like, from low addr to high:
-       [r15=0][r14=0][r13=0][r12=0][rbx=0][rbp=0][trampoline_addr][pad]
-     with sp pointing at r15 (the lowest, first-popped slot).
-
-     Alignment: x86-64 SysV ABI requires %rsp be 16-byte aligned at the
-     point of a `call` instruction (i.e. %rsp % 16 == 0 just BEFORE call
-     pushes the return address, so %rsp % 16 == 8 at the callee's first
-     instruction).  Our 'ret' in coro_swap takes the place of a 'call'
-     from the callee's perspective.  So we need %rsp % 16 == 0 right
-     before ret, which means the trampoline-address slot must sit at a
-     16-aligned address.  We add an 8-byte pad above the trampoline addr
-     to achieve this: the topmost aligned address is the pad, then
-     trampoline_addr is at (aligned-16) so popping it leaves %rsp aligned. */
+  /* Set up the initial stack frame.  The layout must mirror, slot for
+     slot, what coro_swap (coro-asm.S) pops when resuming this context
+     on this architecture -- see the per-arch notes below.  */
   {
     unsigned char *stack_top = c->stack + stack_size;
     /* Align to 16 bytes */
     stack_top = (unsigned char *)((EMACS_UINT)stack_top & ~(EMACS_UINT)15);
+#if CORO_ARCH_AARCH64
+    /* coro_swap on aarch64 pops, from the saved sp upward: the FP
+       callee-saved vector pairs first, then the six GPR pairs x29/x30
+       ... x19/x20, and finally `ret' branches to x30 (restored by the
+       `ldp x29, x30').  `ret' does not pop, so no pad slot is needed:
+       after the pops sp == stack_top, 16-byte aligned as AAPCS64
+       requires.  The frame mirrors the swap-out push order -- vector
+       area at the bottom (pushed last), GPR pairs above it -- with all
+       slots zeroed except x30, which gets the trampoline address.
+       Sizes and the Apple/AAPCS64 vector-save split come from
+       coro-frame.h, shared with coro-asm.S.  */
+    const EMACS_INT coro_frame_size = CORO_AARCH64_FRAME_SIZE;
+    unsigned char *sp0 = stack_top - coro_frame_size;
+    memset (sp0, 0, coro_frame_size);
+    /* x29/x30 is the lowest GPR pair, right above the vector area; x30
+       (lr) is its second word.  */
+    *(void **) (sp0 + CORO_AARCH64_FP_FRAME_SIZE + sizeof (void *))
+      = (void *) coro_trampoline;
+    c->ctx.sp = sp0;
+#elif CORO_ARCH_X86_64
+    /* coro_swap on x86-64 pops: r15, r14, r13, r12, rbx, rbp then does ret.
+       So the stack (growing downward) must look like, from low addr to high:
+         [r15=0][r14=0][r13=0][r12=0][rbx=0][rbp=0][trampoline_addr][pad]
+       with sp pointing at r15 (the lowest, first-popped slot).
+
+       Alignment: x86-64 SysV ABI requires %rsp be 16-byte aligned at the
+       point of a `call` instruction (i.e. %rsp % 16 == 0 just BEFORE call
+       pushes the return address, so %rsp % 16 == 8 at the callee's first
+       instruction).  Our 'ret' in coro_swap takes the place of a 'call'
+       from the callee's perspective.  So we need %rsp % 16 == 0 right
+       before ret, which means the trampoline-address slot must sit at a
+       16-aligned address.  We add an 8-byte pad above the trampoline addr
+       to achieve this: the topmost aligned address is the pad, then
+       trampoline_addr is at (aligned-16) so popping it leaves %rsp aligned. */
     /* 8-byte alignment pad so trampoline sits at 16-aligned addr */
     stack_top -= sizeof (void *);
     /* Trampoline return address */
@@ -465,6 +499,9 @@ coro_spawn (Lisp_Object fn, Lisp_Object arg)
     stack_top -= 6 * sizeof (void *); /* rbp, rbx, r12, r13, r14, r15 */
     memset (stack_top, 0, 6 * sizeof (void *));
     c->ctx.sp = stack_top;
+#else
+#error "async-scheduler.c: unsupported architecture (see coro-frame.h)"
+#endif
   }
 
   coro_list_add (c);
@@ -1217,6 +1254,8 @@ vars_of_async_scheduler (void)
 {
   DEFVAR_INT ("async-coroutine-stack-size", &Vasync_coroutine_stack_size /*
 Stack size in bytes for each coroutine.  Default is 262144 (256KB).
+Values below 65536 (64KB) are clamped up: the initial frame written by
+coro_spawn plus a usable interpreter stack needs more than that.
 */);
   Vasync_coroutine_stack_size = CORO_DEFAULT_STACK_SIZE;
 

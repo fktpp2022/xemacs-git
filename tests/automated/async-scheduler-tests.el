@@ -219,3 +219,16 @@
           "async-current-coroutine returns a valid handle in outer coro")
   (Assert (async-coroutine-p inner-self)
           "async-current-coroutine returns a valid handle in inner coro"))
+
+;; A below-minimum async-coroutine-stack-size must be clamped up to
+;; CORO_MIN_STACK_SIZE so coro_spawn's initial frame and the interpreter have
+;; a usable stack.  Before the clamp, a tiny value placed the frame before the
+;; start of the malloc'd buffer.
+(let ((async-coroutine-stack-size 1)
+      (result nil))
+  (async-spawn-coroutine
+   (lambda (_) (setq result 'ran))
+   nil)
+  (async-scheduler-tick)
+  (Assert (eq result 'ran)
+          "below-minimum async-coroutine-stack-size is clamped, coroutine runs"))
