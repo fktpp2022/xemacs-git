@@ -357,9 +357,6 @@ if(XEMACS_WITH_ZLIB)
 endif()
 
 # --- System and Misc ---
-if(XEMACS_WITH_DATABASE)
-  set(HAVE_DATABASE 1)
-endif()
 if(XEMACS_WITH_CDE)
   set(HAVE_CDE 1)
 endif()
@@ -559,23 +556,22 @@ endif()
 
 # --- BIGNUM / Number types ---
 if(XEMACS_WITH_BIGNUM)
-  # Try GMP, then MPIR, then OpenSSL (matching autoconf order)
-  find_package(GMP)
-  if(GMP_FOUND)
+  # Try GMP, then MPIR, then OpenSSL (matching autoconf order).
+  find_path(GMP_INCLUDE gmp.h)
+  find_library(GMP_LIBRARY gmp)
+  if(GMP_INCLUDE AND GMP_LIBRARY)
     set(WITH_GMP 1)
-    set(HAVE_GMP 1)
-    set(GMP_LIBRARIES ${GMP_LIBRARIES})
+    set(GMP_LIBRARIES ${GMP_LIBRARY})
   else()
-    find_package(MPIR)
-    if(MPIR_FOUND)
+    find_path(MPIR_INCLUDE mpir.h)
+    find_library(MPIR_LIBRARY mpir)
+    if(MPIR_INCLUDE AND MPIR_LIBRARY)
       set(WITH_MPIR 1)
-      set(HAVE_MPIR 1)
-      set(GMP_LIBRARIES ${MPIR_LIBRARIES})
+      set(GMP_LIBRARIES ${MPIR_LIBRARY})
     else()
       find_package(OpenSSL)
       if(OPENSSL_FOUND)
         set(WITH_OPENSSL_BIGNUM 1)
-        set(HAVE_OPENSSL 1)
         set(GMP_LIBRARIES ${OPENSSL_LIBRARIES})
       endif()
     endif()
@@ -600,26 +596,48 @@ if(XEMACS_WITH_TLS)
 endif()
 
 # --- Database ---
+# HAVE_DATABASE is set only when a backend is actually found, so the build
+# summary and database.c stay truthful (autoconf degraded the same way).
 if(XEMACS_WITH_DATABASE)
-  set(HAVE_DATABASE 1)
-  # Check for Berkeley DB or GDBM
-  find_path(BERKELEY_DB_INCLUDE db.h)
-  find_library(BERKELEY_DB_LIBRARY db)
-  if(BERKELEY_DB_INCLUDE AND BERKELEY_DB_LIBRARY)
-    set(HAVE_BERKELEY_DB 1)
-    set(HAVE_DB 1)
-    set(BerkeleyDB_LIBRARIES ${BERKELEY_DB_LIBRARY})
-    set(DB_H_FILE "${BERKELEY_DB_INCLUDE}/db.h")
-  else()
-    find_path(GDBM_INCLUDE gdbm/ndbm.h ndbm.h)
-    find_library(GDBM_LIBRARY gdbm)
-    if(GDBM_INCLUDE AND GDBM_LIBRARY)
-      set(HAVE_DBM 1)
+  if(XEMACS_WITH_BERKELEY_DB)
+    find_path(BERKELEY_DB_INCLUDE db.h)
+    find_library(BERKELEY_DB_LIBRARY db)
+    if(BERKELEY_DB_INCLUDE AND BERKELEY_DB_LIBRARY)
+      set(HAVE_DATABASE 1)
+      set(HAVE_BERKELEY_DB 1)
       set(HAVE_DB 1)
-      set(GDBM_LIBRARIES ${GDBM_LIBRARY})
-      set(DB_H_FILE "${GDBM_INCLUDE}/ndbm.h")
+      set(BerkeleyDB_LIBRARIES ${BERKELEY_DB_LIBRARY})
+      set(DB_H_FILE "${BERKELEY_DB_INCLUDE}/db.h")
     endif()
   endif()
+  if(NOT HAVE_DATABASE AND XEMACS_WITH_GDBM)
+    # PATH_SUFFIXES gdbm: find_path returns the directory containing the
+    # header, so NDBM_H_FILE below is right for /usr/include/ndbm.h and
+    # /usr/include/gdbm/ndbm.h alike.
+    find_path(GDBM_INCLUDE ndbm.h PATH_SUFFIXES gdbm)
+    find_library(GDBM_LIBRARY gdbm)
+    if(GDBM_INCLUDE AND GDBM_LIBRARY)
+      set(HAVE_DATABASE 1)
+      set(HAVE_GDBM 1)
+      set(HAVE_DBM 1)
+      set(GDBM_LIBRARIES ${GDBM_LIBRARY})
+      set(NDBM_H_FILE "${GDBM_INCLUDE}/ndbm.h")
+    endif()
+  endif()
+endif()
+
+# --- GTK / MS Windows ---
+# Neither is honored by the CMake build: nothing produces HAVE_GTK or
+# HAVE_MS_WINDOWS, so a bare summary line would lie.
+if(XEMACS_WITH_GTK)
+  message(FATAL_ERROR
+    "XEMACS_WITH_GTK is ON, but GTK is not supported by the "
+    "CMake build; see INSTALL for details.")
+endif()
+if(XEMACS_WITH_MSW)
+  message(FATAL_ERROR
+    "XEMACS_WITH_MSW is ON, but the MS Windows GUI is not supported "
+    "by the CMake build; see INSTALL for details.")
 endif()
 
 # --- LDAP / PostgreSQL ---
@@ -693,44 +711,9 @@ if(XEMACS_WITH_WNN6 AND HAVE_WNN)
   find_library(WNN6_LIBRARY wnn6)
   if(WNN6_LIBRARY)
     set(WNN6 1)
+    set(HAVE_WNN6 1)
     set(WNN_LIBRARIES ${WNN6_LIBRARY})
   endif()
-endif()
-
-# --- XPM (Image) ---
-if(XEMACS_WITH_XPM AND X11_Xpm_FOUND)
-  set(HAVE_XPM 1)
-endif()
-
-# --- GIF (Image) ---
-if(XEMACS_WITH_GIF)
-  check_include_file("gif_lib.h" HAVE_GIF_LIB_H)
-  if(HAVE_GIF_LIB_H)
-    check_library_exists(gif DGifOpenFileName "" HAVE_LIBGIF)
-    if(HAVE_LIBGIF)
-      set(HAVE_GIF 1)
-      set(GIF_LIBRARIES "gif")
-    endif()
-  endif()
-endif()
-
-# --- ZLIB (Compression) ---
-if(XEMACS_WITH_ZLIB)
-  find_package(ZLIB)
-  if(ZLIB_FOUND)
-    set(HAVE_ZLIB 1)
-    set(ZLIB_LIBRARIES ${ZLIB_LIBRARIES})
-  endif()
-endif()
-
-# --- CDE (Drag and Drop) ---
-if(XEMACS_WITH_CDE)
-  set(HAVE_CDE 1)
-endif()
-
-# --- EXTERNAL_WIDGET (External Client) ---
-if(XEMACS_WITH_EXTERNAL_WIDGET)
-  set(EXTERNAL_WIDGET 1)
 endif()
 
 # Xft sub-options force Xft emacs on (matching autoconf behavior)

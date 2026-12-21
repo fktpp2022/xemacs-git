@@ -110,4 +110,3 @@ The XEmacs CMake build **cannot enable ToolTalk**:
 2. **The XEmacs ToolTalk code path is unreachable** in the CMake build: option unwired, config.h hardened against definition, no library detection.
 3. **Deletion is safe**: `tooltalk.c` and `#ifdef TOOLTALK` blocks in `emacs.c`/`inline.c`/`ExternalClient.c` are dead code. The `tooltalk_connection_p` process method in `process.c`/`process-unix.c` must **remain** (it's generic fd-process infrastructure used by GPM events).
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
