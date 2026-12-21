@@ -108,16 +108,17 @@ async_http_socket_cb (CURL *easy, curl_socket_t s, int action,
                       void *userp, void *socketp)
 {
   (void) easy; (void) userp; (void) socketp;
-  /* In batch mode (no command loop) the caller drives the transfer via
-     async-scheduler-tick / async_http_tick / curl_multi_perform.  Do not
-     register curl's fds with the event loop there: curl's sockets stay
+  /* Never register curl's fds with the event loop.  Curl's sockets stay
      level-triggered readable until curl itself consumes them, so every
-     event-stream wait (sleep-for etc.) would return immediately in a
-     busy spin, the Lisp tick loop would never get control back, and the
-     transfer would stall until its timeout.  Interactive sessions keep
-     the registration so the event loop wakes curl promptly. */
-  if (noninteractive)
-    return 0;
+     event-stream wait (sleep-for, sit-for, the command loop) would return
+     immediately in a busy spin for as long as data is in flight.  This was
+     first observed in batch, but interactive sessions spin identically
+     whenever an elpa fetch runs from a nested context (init-file load) --
+     100% CPU for the whole transfer (2026-12-21 startup spin).  All
+     transfers are driven by async_http_tick() on scheduler ticks instead:
+     WAIT_FD yields arm 10ms wakeup ticks, which keeps transfers moving
+     without pinning the CPU. */
+  return 0;
   if (action == CURL_POLL_REMOVE)
     remove_extra_fd ((int) s);
   else

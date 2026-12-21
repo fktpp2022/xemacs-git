@@ -2905,6 +2905,13 @@ filter function or timer event (either synchronous or asynchronous).
 
   count = specpdl_depth ();
   record_unwind_protect (sit_for_unwind, make_fixnum (id));
+  /* Timeout events fired in the loop below dispatch their functions via
+     execute_internal_event -- from THIS nested C stack.  An async scheduler
+     tick arriving that way swaps the interpreter into a coroutine here,
+     orphaning our GCPRO'd event and corrupting the queue (observed as a
+     100% CPU spin with an in-flight elpa fetch coroutine).  Suppress ticks
+     for the duration; the caller's explicit ticks drive coroutines. */
+  async_tick_forbid_start ();
   recursive_sit_for = 1;
 
   while (1)
@@ -3011,6 +3018,9 @@ If sit-for is called from within a process filter function or timer
 
   count = specpdl_depth ();
   record_unwind_protect (sit_for_unwind, make_fixnum (id));
+  /* Same nested-dispatch hazard as in Fsleep_for: timeout functions run on
+     this stack, so ticks must not swap coroutines in here. */
+  async_tick_forbid_start ();
   recursive_sit_for = 1;
 
   while (1)
