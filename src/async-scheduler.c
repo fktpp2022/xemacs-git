@@ -908,64 +908,82 @@ async_scheduler_mark_gcpros (void)
       /* Marking the head transitively marks every cons in the detached
          coro prefix (boundary CDR is Qnil during suspension).  */
       kkcc_gc_stack_push_lisp_object_0 (c->saved_condition_handlers_head);
-      /* The coroutine's saved catchlist: gc.c marks the current catchlist
-         (tag/actual_tag/backtrace/val); a suspended coro's chain lives in
-         saved_catchlist instead, and its catch/condition-case frames hold
-         the only references to objects on the coro's frozen stack. */
-      {
-        struct catchtag *ct;
-        for (ct = c->saved_catchlist;
-             ct && ct != c->base_catchlist; ct = ct->next)
+      /* Walk the coro's saved pointer chains ONLY while it is suspended
+         or runnable.  For the coro that is RUNNING right now (GC inside
+         its trampoline), the saved_catchlist/saved_backtrace_list/
+         saved_gcprolist fields still hold the spawn-time snapshots of
+         the scheduler's chains -- entries that were popped and freed
+         when coro_spawn returned.  The running coro's live state is
+         reached through the globals (catchlist, backtrace_list,
+         gcprolist), which gc.c already walks.  Walking the stale
+         snapshot dereferenced freed memory and SIGSEGV'd inside GC
+         (crash of 2026-12-21: async_scheduler_mark_gcpros <- GC inside
+         a running elpa-fetch coroutine).  Matches the gate the specpdl
+         walk below has always had.  */
+      if (c->state == CORO_SUSPENDED || c->state == CORO_RUNNABLE)
+        {
+          /* The coroutine's saved catchlist: gc.c marks the current
+             catchlist (tag/actual_tag/backtrace/val); a suspended coro's
+             chain lives in saved_catchlist instead, and its
+             catch/condition-case frames hold the only references to
+             objects on the coro's frozen stack. */
           {
-            kkcc_gc_stack_push_lisp_object_0 (ct->tag);
-            kkcc_gc_stack_push_lisp_object_0 (ct->actual_tag);
-            kkcc_gc_stack_push_lisp_object_0 (ct->backtrace);
-            kkcc_gc_stack_push_lisp_object_0 (ct->val);
+            struct catchtag *ct;
+            for (ct = c->saved_catchlist;
+                 ct && ct != c->base_catchlist; ct = ct->next)
+              {
+                kkcc_gc_stack_push_lisp_object_0 (ct->tag);
+                kkcc_gc_stack_push_lisp_object_0 (ct->actual_tag);
+                kkcc_gc_stack_push_lisp_object_0 (ct->backtrace);
+                kkcc_gc_stack_push_lisp_object_0 (ct->val);
+              }
           }
-      }
-      /* Walk the coroutine's saved backtrace chain (from its yield point)
-         the way gc.c walks the current backtrace_list.  In-progress eval
-         frames root data through backtrace entries *by address* -- e.g.
-         Feval's original_fun/original_args (which for a macro call hold
-         the freshly-built expansion) and funcall's arg vectors.  Without
-         this walk, a GC while the coro is suspended sweeps objects that
-         stock XEmacs would have kept through backtrace_list. */
-      {
-        struct backtrace *backlist;
-        for (backlist = c->saved_backtrace_list;
-             backlist && backlist != c->base_backtrace_list;
-             backlist = backlist->next)
+          /* Walk the coroutine's saved backtrace chain (from its yield
+             point) the way gc.c walks the current backtrace_list.
+             In-progress eval frames root data through backtrace entries
+             *by address* -- e.g. Feval's original_fun/original_args
+             (which for a macro call hold the freshly-built expansion)
+             and funcall's arg vectors.  Without this walk, a GC while
+             the coro is suspended sweeps objects that stock XEmacs
+             would have kept through backtrace_list. */
           {
-            int nargs = backlist->nargs;
-            int i;
+            struct backtrace *backlist;
+            for (backlist = c->saved_backtrace_list;
+                 backlist && backlist != c->base_backtrace_list;
+                 backlist = backlist->next)
+              {
+                int nargs = backlist->nargs;
+                int i;
 
-            kkcc_gc_stack_push_lisp_object_0 (*backlist->function);
-            if (nargs < 0 /* nargs == UNEVALLED || nargs == MANY */
-                /* might be fake (internal profiling entry) */
-                && backlist->args)
-              kkcc_gc_stack_push_lisp_object_0 (backlist->args[0]);
-            else
-              for (i = 0; i < nargs; i++)
-                kkcc_gc_stack_push_lisp_object_0 (backlist->args[i]);
+                kkcc_gc_stack_push_lisp_object_0 (*backlist->function);
+                if (nargs < 0 /* nargs == UNEVALLED || nargs == MANY */
+                    /* might be fake (internal profiling entry) */
+                    && backlist->args)
+                  kkcc_gc_stack_push_lisp_object_0 (backlist->args[0]);
+                else
+                  for (i = 0; i < nargs; i++)
+                    kkcc_gc_stack_push_lisp_object_0 (backlist->args[i]);
+              }
           }
-      }
-      /* Walk the coroutine's saved gcprolist (from its yield point) so any
-         GCPRO'd Lisp_Objects on the coroutine's stack stay alive across a
-         top-level GC while the coroutine is suspended.  The chain MAY
-         eventually reach the outer world's gcprolist -- which is also
-         reachable from the scheduler's own sched_gcprolist when GC runs
-         inside a coroutine, or directly from gcprolist at top level, so
-         marking it multiple times is harmless. */
-      {
-        struct gcpro *p = c->saved_gcprolist;
-        while (p)
+          /* Walk the coroutine's saved gcprolist (from its yield point) so
+             any GCPRO'd Lisp_Objects on the coroutine's stack stay alive
+             across a top-level GC while the coroutine is suspended.  The
+             chain MAY eventually reach the outer world's gcprolist --
+             which is also reachable from the scheduler's own
+             sched_gcprolist when GC runs inside a coroutine, or directly
+             from gcprolist at top level, so marking it multiple times is
+             harmless. */
           {
-            int i;
-            for (i = 0; i < p->nvars; i++)
-              kkcc_gc_stack_push_lisp_object_0 (p->var[i]);
-            p = p->next;
+            struct gcpro *p = c->saved_gcprolist;
+            while (p)
+              {
+                int i;
+                for (i = 0; i < p->nvars; i++)
+                  kkcc_gc_stack_push_lisp_object_0 (p->var[i]);
+                p = p->next;
+              }
           }
-      }
+        }
       /* Mark per-coroutine specpdl entries (the coroutine's own binding stack) */
       if (c->state == CORO_SUSPENDED || c->state == CORO_RUNNABLE)
         {
