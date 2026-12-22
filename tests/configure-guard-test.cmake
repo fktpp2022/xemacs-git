@@ -68,10 +68,6 @@ set(guarded_options
 set(new_guards XEMACS_WITH_GTK XEMACS_WITH_MSW XEMACS_WITH_LDAP
   XEMACS_WITH_POSTGRESQL XEMACS_WITH_DUMP_IN_EXEC)
 foreach(opt IN LISTS new_guards)
-  if(opt STREQUAL "XEMACS_WITH_DUMP_IN_EXEC" AND WIN32)
-    # The DUMP_IN_EXEC guard only fires on non-Windows hosts.
-    continue()
-  endif()
   set(flags "")
   foreach(other IN LISTS guarded_options)
     if(other STREQUAL opt)

@@ -410,8 +410,8 @@ message(STATUS "")
 
 # --- Dump ---
 message(STATUS "--- Dump ---")
-# The FATAL_ERROR guard in XEmacsConfigure.cmake rejects ON on non-Windows,
-# and nothing maps the option onto the DUMP_IN_EXEC macro, so it never builds.
+# The FATAL_ERROR guard in XEmacsConfigure.cmake rejects ON outright, and
+# nothing maps the option onto the DUMP_IN_EXEC macro, so it never builds.
 message(STATUS "  DUMP_IN_EXEC: disabled (embedding not yet implemented in CMake)")
 message(STATUS "")
 

@@ -390,7 +390,7 @@ endif()
 if(XEMACS_WITH_REL_ALLOC)
   set(REL_ALLOC 1)
 endif()
-if(XEMACS_WITH_DUMP_IN_EXEC AND NOT WIN32)
+if(XEMACS_WITH_DUMP_IN_EXEC)
   message(FATAL_ERROR
     "XEMACS_WITH_DUMP_IN_EXEC is ON, but embedding dump data into executable is not yet supported by the CMake build; see INSTALL for details.")
 endif()
@@ -582,11 +582,11 @@ if(XEMACS_WITH_BIGNUM)
 endif()
 
 # --- TLS ---
-# XEMACS_WITH_TLS option toggles TLS/SSL support.
-# HAVE_OPENSSL is set by the BIGNUM logic above if OpenSSL found.
+# XEMACS_WITH_TLS option toggles TLS/SSL support. This block is the sole
+# producer of HAVE_OPENSSL/HAVE_SSL (the bignum path does not set them).
 if(XEMACS_WITH_TLS)
-  # OpenSSL may have been found by BIGNUM logic; ensure WITH_TLS defined.
-  # If not, attempt to find.
+  # Cheap even if the bignum block above already searched: the find_package
+  # result is cached.
   find_package(OpenSSL)
   if(OPENSSL_FOUND)
     set(WITH_TLS 1)

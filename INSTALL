@@ -70,7 +70,7 @@ are not supported by the CMake build: `-DXEMACS_WITH_DIALOGS=ON`,
 `-DXEMACS_WITH_WIDGETS=ON`, `-DXEMACS_WITH_GTK=ON`, `-DXEMACS_WITH_MSW=ON`,
 `-DXEMACS_WITH_LDAP=ON`, or `-DXEMACS_WITH_POSTGRESQL=ON` each fail at
 configure time. `XEMACS_WITH_DUMP_IN_EXEC` is likewise not supported on
-non-Windows hosts.
+any host.
 
 ## Auxiliary paths and `site-init.el`
 
