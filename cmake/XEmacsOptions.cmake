@@ -87,7 +87,6 @@ set_property(CACHE XEMACS_WITH_WIDGETS_TYPE PROPERTY STRINGS yes no lucid motif 
 
 set(EMACS_IS_BETA ON CACHE BOOL "Build as beta version")
 
-option(XEMACS_BUILD_TESTS "Build test programs" OFF)
 option(XEMACS_INSTALL_DOC "Install documentation" ON)
 option(XEMACS_INSTALL_LISP "Install Lisp files" ON)
 option(XEMACS_INSTALL_ETC "Install etc files" ON)

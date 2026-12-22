@@ -720,6 +720,35 @@ if(HAVE_XFT)
   target_include_directories(xemacs-core PUBLIC ${XFT_INCLUDE_DIRS})
 endif()
 
+# Option-detection results must reach the compiler: on custom-prefix
+# installs the headers are outside the default search path, so finding
+# them without passing them on breaks the build the option promised.
+# PUBLIC because emacs.c (compiled into temacs/xemacs, not this library)
+# pulls socks.h/openssl/gmp.h through its own includes.
+if(HAVE_SOCKS AND SOCKS_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${SOCKS_INCLUDE})
+endif()
+if(HAVE_GPM AND GPM_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${GPM_INCLUDE})
+endif()
+if(HAVE_ESD_SOUND AND ESD_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${ESD_INCLUDE})
+endif()
+if(HAVE_NAS_SOUND AND NAS_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${NAS_INCLUDE})
+endif()
+if(HAVE_ALSA AND ALSA_INCLUDE_DIRS)
+  target_include_directories(xemacs-core PUBLIC ${ALSA_INCLUDE_DIRS})
+endif()
+if(WITH_GMP AND GMP_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${GMP_INCLUDE})
+elseif(WITH_MPIR AND MPIR_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${MPIR_INCLUDE})
+endif()
+if((HAVE_OPENSSL OR WITH_OPENSSL_BIGNUM) AND OPENSSL_INCLUDE_DIR)
+  target_include_directories(xemacs-core PUBLIC ${OPENSSL_INCLUDE_DIR})
+endif()
+
 target_link_libraries(xemacs-core PRIVATE CURL::libcurl ICU::uc ICU::i18n)
 target_include_directories(xemacs-core PRIVATE ${CURL_INCLUDE_DIRS})
 

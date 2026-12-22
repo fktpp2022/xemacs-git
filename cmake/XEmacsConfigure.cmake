@@ -543,7 +543,9 @@ if(XEMACS_WITH_CANNA)
   endif()
 endif()
 
-if(XEMACS_WITH_WNN)
+# wnn6 implies wnn support (autoconf: test "$with_wnn6" = "yes" &&
+# with_wnn=yes), so XEMACS_WITH_WNN6 alone must reach wnn detection.
+if(XEMACS_WITH_WNN OR XEMACS_WITH_WNN6)
   check_include_file("wnn/wnnlib.h" HAVE_WNN_WNNLIB_H)
   if(HAVE_WNN_WNNLIB_H)
     check_library_exists("wnn" "jd_string_to_romaji" "" HAVE_LIBWNN)
