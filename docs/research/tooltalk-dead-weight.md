@@ -3,6 +3,8 @@
 > **STATUS (2026-12): Dead Weight.**
 >
 > ToolTalk is a 1990s Sun/DEC IPC protocol (used by CDE, OSF, Solaris `tool`/`ttsession`). It is not shipped as a library by any major Linux distribution, has no maintained standalone implementation, and is effectively obsolete. The XEmacs fork's CMake build system cannot enable ToolTalk. Deleting `src/tooltalk.c` (and its guarded consumers) is safe.
+>
+> The survey in §2 records the tree as it stood before the deletion; this same change then removed the option, `src/tooltalk.c`, the guarded consumer blocks, and `tests/tooltalk/*`.
 
 ---
 
@@ -83,15 +85,15 @@ The autotools build path was deleted by [#227](https://github.com/fktpp2022/xema
 - **`man/xemacs-faq.texi:2071,2657,8274-8277`**; **`man/external-widget.texi:72`**: Documentation mentions.
 - **`man/lispref/tooltalk.texi`** (a whole section of the Lisp reference manual, ~150 lines documenting `tooltalk-open-connection` etc.), included by **`man/lispref/lispref.texi:1263`** (`@include tooltalk.texi`); also referenced from **`man/lispref/errors.texi:138`** (`@xref{ToolTalk Support}`) and **`man/lispref/hooks.texi:232-234`** (three `tooltalk-*-handler-hook` items). `lispref` is a `SUBDIR_MANUAL` built by the `info_pages` CMake target (cmake/XEmacsInfo.cmake:24,74), so deleting `tooltalk.texi` without updating these four texi files breaks the `info_pages` build.
 
-### 2.5 Test/Build Residue (not consumers, but files that name tooltalk)
+### 2.4 Test/Build Residue (not consumers, but files that name tooltalk)
 
-- **`tests/tooltalk/*`**, **`etc/tests/external-widget/*`**: Hand-written Sun-era Makefiles (`cc -Xc`, `/usr/openwin`, `-ltt`). Not wired into CTest (grep tests/CMakeLists.txt: no tooltalk/external-widget references). Preserved as historical records per [#227](https://github.com/fktpp2022/xemacs-git/issues/227).
+- **`tests/tooltalk/*`**, **`etc/tests/external-widget/*`**: Hand-written Sun-era Makefiles (`cc -Xc`, `/usr/openwin`, `-ltt`). Not wired into CTest (grep tests/CMakeLists.txt: no tooltalk/external-widget references). `tests/tooltalk/*` was deleted together with the source by [#246](https://github.com/fktpp2022/xemacs-git/issues/246); `etc/tests/external-widget/*` is preserved as a historical record per [#227](https://github.com/fktpp2022/xemacs-git/issues/227) — its `test-ew-motif.c` lost the `#ifdef TOOLTALK` blocks with the source, and the Makefile's `-DTOOLTALK`/`-ltt` went with them.
 - **`nt/xemacs.dsp:1204,1208`**, **`nt/xemacs.mak:1487`**: MSW nmake references (unmaintained `nt/` directory).
 - **`cmake/Installation.txt.in:343,355`**: Autoconf-style `@if(HAVE_CDE)@`/`@if(HAVE_EXTERNAL_WIDGET)@` conditionals that `configure_file(@ONLY)` cannot evaluate; both the yes and no branches land verbatim in the generated `Installation.txt` (verified in `build/Installation.txt:343,355-358`). Neither variable is ever set.
 - **`man/lispref/tooltalk.texi`** consumers (above): deleting the texi requires updating `lispref.texi:1263`, `errors.texi:138`, `hooks.texi:232-234` — otherwise the `info_pages` target breaks.
 - **Lisp package mirror**: [fktpp2022/xemacs-pkg-tooltalk](https://github.com/fktpp2022/xemacs-pkg-tooltalk) (the `tooltalk` lisp package, `tooltalk-init.el`/`tooltalk-macros.el`/`tooltalk-util.el`, pushed 2026-04-08). Dormant: `check-features.el` only loads it when `(featurep 'tooltalk)`, which never holds in a live build.
 
-### 2.4 Build Verdict
+### 2.5 Build Verdict
 
 The XEmacs CMake build **cannot enable ToolTalk**:
 - Option `XEMACS_WITH_TOOLTALK` declared but unwired.

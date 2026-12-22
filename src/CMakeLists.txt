@@ -432,6 +432,11 @@ if(SRC_SOUND_BACKEND_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_SOUND_BACKEND_SOURCES})
 endif()
 
+if(EXTERNAL_WIDGET)
+  list(APPEND SRC_ALL_SOURCES extw-Xt.c extw-Xlib.c ExternalClient-Xlib.c
+    ExternalShell.c ExternalClient.c)
+endif()
+
 set(SRC_HEADERS
   abbrev.h
   alloc.h
@@ -663,10 +668,6 @@ endif()
 
 if(HAVE_SOCKS)
   list(APPEND XEMACS_LINK_LIBRARIES ${SOCKS_LIBRARIES})
-endif()
-if(EXTERNAL_WIDGET)
-  list(APPEND SRC_ALL_SOURCES extw-Xt.c extw-Xlib.c ExternalClient-Xlib.c
-    ExternalShell.c ExternalClient.c)
 endif()
 if(HAVE_GPM)
   list(APPEND XEMACS_LINK_LIBRARIES ${GPM_LIBRARIES})

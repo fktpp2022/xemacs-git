@@ -656,17 +656,16 @@ if(XEMACS_WITH_POSTGRESQL)
 endif()
 
 # --- ALSA (Sound) ---
-if(XEMACS_WITH_ALSA)
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_ALSA)
   find_package(ALSA)
   if(ALSA_FOUND)
     set(HAVE_ALSA 1)
     set(HAVE_ALSA_SOUND 1)
-    set(ALSA_LIBRARIES ${ALSA_LIBRARIES})
   endif()
 endif()
 
 # --- NAS (Sound) ---
-if(XEMACS_WITH_NAS)
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_NAS)
   find_path(NAS_INCLUDE audio/audiolib.h)
   find_library(NAS_LIBRARY audio)
   if(NAS_INCLUDE AND NAS_LIBRARY)
@@ -676,7 +675,7 @@ if(XEMACS_WITH_NAS)
 endif()
 
 # --- ESD (Sound) ---
-if(XEMACS_WITH_ESD)
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_ESD)
   find_path(ESD_INCLUDE esd.h)
   find_library(ESD_LIBRARY esd)
   if(ESD_INCLUDE AND ESD_LIBRARY)
@@ -707,12 +706,13 @@ endif()
 
 # --- WNN6 (Input Method) ---
 if(XEMACS_WITH_WNN6 AND HAVE_WNN)
-  # Check for Wnn6 library (libwnn6) with jl_fi_dic_list symbol
-  find_library(WNN6_LIBRARY wnn6)
-  if(WNN6_LIBRARY)
+  # Wnn6 provides the wnn API; autoconf probed the jl_fi_dic_list symbol
+  # to confirm it.
+  check_library_exists("wnn6" "jl_fi_dic_list" "" HAVE_LIBWNN6)
+  if(HAVE_LIBWNN6)
     set(WNN6 1)
     set(HAVE_WNN6 1)
-    set(WNN_LIBRARIES ${WNN6_LIBRARY})
+    set(WNN_LIBRARIES "wnn6")
   endif()
 endif()
 

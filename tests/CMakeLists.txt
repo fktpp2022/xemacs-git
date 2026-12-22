@@ -96,6 +96,11 @@ foreach(gui_gate cnfonts-xemacs-gui cnfonts-command-matrix-gui font-layer-gui
 endforeach()
 
 # The reported configuration options must match what was actually compiled.
+# Decision from the option-surface audit (#246): not extended —
+# system-configuration-options only ever reports menubars/scrollbars/widgets
+# (root CMakeLists.txt), so the options deleted by that audit never appeared
+# here and FAIL_REGULAR_EXPRESSION needs no new entries. The new
+# unsupported-option guards are covered by configure-widget-dialog-guard.
 set(EXPECTED_CONFIG_OPTIONS "")
 if(HAVE_MENUBARS)
   string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-menubars=${XEMACS_WITH_MENUBARS_TYPE}'")

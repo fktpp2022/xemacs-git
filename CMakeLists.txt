@@ -376,19 +376,10 @@ else()
   message(STATUS "  Dialogs: disabled (unsupported in CMake build)")
 endif()
 
-# GTK
-if(XEMACS_WITH_GTK)
-  message(STATUS "  GTK: enabled")
-else()
-  message(STATUS "  GTK: disabled")
-endif()
-
-# MS Windows
-if(XEMACS_WITH_MSW)
-  message(STATUS "  MS Windows: enabled")
-else()
-  message(STATUS "  MS Windows: disabled")
-endif()
+# GTK / MS Windows — unsupported; XEmacsConfigure.cmake fatals if either
+# option is ON, so only the disabled line is reachable here.
+message(STATUS "  GTK: disabled (unsupported in CMake build)")
+message(STATUS "  MS Windows: disabled (unsupported in CMake build)")
 message(STATUS "")
 
 # --- TTY ---
@@ -419,11 +410,9 @@ message(STATUS "")
 
 # --- Dump ---
 message(STATUS "--- Dump ---")
-if(XEMACS_WITH_DUMP_IN_EXEC AND NOT WIN32)
-  message(STATUS "  DUMP_IN_EXEC: enabled (embedding dump data into executable)")
-else()
-  message(STATUS "  DUMP_IN_EXEC: disabled (embedding not yet implemented in CMake)")
-endif()
+# The FATAL_ERROR guard in XEmacsConfigure.cmake rejects ON on non-Windows,
+# and nothing maps the option onto the DUMP_IN_EXEC macro, so it never builds.
+message(STATUS "  DUMP_IN_EXEC: disabled (embedding not yet implemented in CMake)")
 message(STATUS "")
 
 message(STATUS "===========================================")

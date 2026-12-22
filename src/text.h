@@ -3691,7 +3691,6 @@ int XCDECL wext_retry_open (const Wexttext *path, int oflag, ...);
 #define Quser_name_encoding Qnative
 #define Qerror_message_encoding Qnative
 #define Qjpeg_error_message_encoding Qerror_message_encoding
-#define Qtooltalk_encoding Qnative
 #define Qgtk_encoding Qnative
 
 #define Qdll_symbol_encoding Qnative
