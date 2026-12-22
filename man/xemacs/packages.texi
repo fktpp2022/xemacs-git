@@ -1070,8 +1070,7 @@ support.
 Lisp Interface to EDICT, Kanji Dictionary.
 
 @item egg-its
-Wnn (4.2 and 6) support.  SJ3 support.  Must be installed prior to
-XEmacs build.
+MULE: SJ3 support.
 
 @item latin-unity
 Unify character sets in a buffer. When characters belong to disjoint

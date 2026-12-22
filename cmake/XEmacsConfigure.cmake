@@ -531,7 +531,7 @@ if(HAVE_X_WINDOWS)
   # CMake build does not detect yet.
 endif()
 
-# --- Canna / Wnn ---
+# --- Canna ---
 if(XEMACS_WITH_CANNA)
   check_include_file("canna/ccommon.h" HAVE_CANNA_CCOMMON_H)
   if(HAVE_CANNA_CCOMMON_H)
@@ -539,19 +539,6 @@ if(XEMACS_WITH_CANNA)
     if(HAVE_LIBCANNA)
       set(HAVE_CANNA 1)
       set(CANNA_LIBRARIES "canna")
-    endif()
-  endif()
-endif()
-
-# wnn6 implies wnn support (autoconf: test "$with_wnn6" = "yes" &&
-# with_wnn=yes), so XEMACS_WITH_WNN6 alone must reach wnn detection.
-if(XEMACS_WITH_WNN OR XEMACS_WITH_WNN6)
-  check_include_file("wnn/wnnlib.h" HAVE_WNN_WNNLIB_H)
-  if(HAVE_WNN_WNNLIB_H)
-    check_library_exists("wnn" "jd_string_to_romaji" "" HAVE_LIBWNN)
-    if(HAVE_LIBWNN)
-      set(HAVE_WNN 1)
-      set(WNN_LIBRARIES "wnn")
     endif()
   endif()
 endif()
@@ -703,18 +690,6 @@ if(XEMACS_WITH_SOCKS)
   if(SOCKS_INCLUDE AND SOCKS_LIBRARY)
     set(HAVE_SOCKS 1)
     set(SOCKS_LIBRARIES ${SOCKS_LIBRARY})
-  endif()
-endif()
-
-# --- WNN6 (Input Method) ---
-if(XEMACS_WITH_WNN6 AND HAVE_WNN)
-  # Wnn6 provides the wnn API; autoconf probed the jl_fi_dic_list symbol
-  # to confirm it.
-  check_library_exists("wnn6" "jl_fi_dic_list" "" HAVE_LIBWNN6)
-  if(HAVE_LIBWNN6)
-    set(WNN6 1)
-    set(HAVE_WNN6 1)
-    set(WNN_LIBRARIES "wnn6")
   endif()
 endif()
 

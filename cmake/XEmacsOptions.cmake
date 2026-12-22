@@ -37,8 +37,6 @@ option(XEMACS_WITH_POSTGRESQL "Enable PostgreSQL support (the CMake build cannot
 
 option(XEMACS_WITH_XIM "Enable XIM input method support" ON)
 option(XEMACS_WITH_CANNA "Enable Canna Japanese input method" OFF)
-option(XEMACS_WITH_WNN "Enable Wnn Asian input method" OFF)
-option(XEMACS_WITH_WNN6 "Enable Wnn6 Asian input method" OFF)
 option(XEMACS_WITH_XFS "Enable X FontSet multilingual menubar support" OFF)
 
 option(XEMACS_WITH_SOCKS "Enable SOCKS proxy support" OFF)

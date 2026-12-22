@@ -380,7 +380,6 @@ Epoch 4.0 released August 27, 1990.
      menubar-x.c (sort of)
      mule-canna.c (sort of)
      mule-coding.c (scattered in the file)
-     mule-wnn.c (in japanese)
      redisplay.c (various scattered)
      regex.c (various scattered)
      sysdep.c (maybe; wait_for_termination)
@@ -1567,10 +1566,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       syms_of_unicode ();
       syms_of_mule_charset ();
       syms_of_mule_coding ();
-#ifdef HAVE_WNN
-      syms_of_mule_wnn ();
-#endif
-
 #ifdef WIN32_ANY
       syms_of_intl_win32 ();
 #endif
@@ -2042,10 +2037,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       vars_of_mule_charset ();
       vars_of_unicode ();
       vars_of_mule_coding ();
-#ifdef HAVE_WNN
-      vars_of_mule_wnn ();
-#endif
-
 #ifdef SUNPRO
       vars_of_sunpro ();
 #endif
@@ -2747,10 +2738,6 @@ arguments: (&rest ARGS)
 
   /* Usually called from disksave_object_finalization(). */
   disksave_finalize_mule_charset ();
-
-#ifdef HAVE_WNN
-  disksave_finalize_mule_wnn ();
-#endif
 
   LONGJMP (run_temacs_catch, 1);
   RETURN_NOT_REACHED (Qnil);

@@ -145,7 +145,6 @@ void syms_of_minibuf (void);
 void syms_of_module (void);
 void syms_of_mule_charset (void);
 void syms_of_mule_coding (void);
-void syms_of_mule_wnn (void);
 void syms_of_nt (void);
 void syms_of_number (void);
 void syms_of_fontcolor (void);
@@ -379,7 +378,6 @@ void vars_of_minibuf (void);
 void vars_of_module (void);
 void vars_of_mule_charset (void);
 void vars_of_mule_coding (void);
-void vars_of_mule_wnn (void);
 void vars_of_nt (void);
 void vars_of_number (void);
 void reinit_vars_of_number (void);
@@ -474,7 +472,6 @@ void complex_vars_of_unicode (void);
    #'run-emacs-from-temacs. */
 
 void disksave_finalize_mule_charset (void);
-void disksave_finalize_mule_wnn (void);
 
 /* Late initialization -- stuff pertaining only to interactive usage,
    I/O, or Lisp reading. (Dump-time and run-time, but the code itself

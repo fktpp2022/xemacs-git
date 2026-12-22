@@ -187,18 +187,6 @@ Configuration: @EMACS_CONFIGURATION@
   Canna: no
 @endif@
 
-@if(HAVE_WNN)@
-  Wnn: yes
-@else@
-  Wnn: no
-@endif@
-
-@if(HAVE_WNN6)@
-  Wnn6: yes
-@else@
-  Wnn6: no
-@endif@
-
   Widgets:
   --------
 

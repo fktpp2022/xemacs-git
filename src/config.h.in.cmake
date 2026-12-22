@@ -227,8 +227,6 @@
 #cmakedefine XIM_XLIB 1
 /* #undef XIM_MOTIF */
 #cmakedefine HAVE_CANNA 1
-#cmakedefine HAVE_WNN 1
-#cmakedefine WNN6 1
 
 /* Toolkit */
 #cmakedefine HAVE_XAUTH 1

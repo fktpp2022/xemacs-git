@@ -3133,7 +3133,6 @@ The following table contains cross-references from each internal module in XEmac
 @item @file{mule-mcpath.c} @tab @ref{Internal Modules for Internationalization}.
 @item @file{mule-mcpath.h} @tab @ref{Internal Modules for Internationalization}.
 @item @file{mule-tests.el} @tab @ref{Internal Modules for Regression Testing}.
-@item @file{mule-wnnfns.c} @tab @ref{Internal Modules for Internationalization}.
 @item @file{mule.c} @tab @ref{Internal Modules for Internationalization}.
 @item @file{nas.c} @tab @ref{Internal Modules for Interfacing with the Operating System}.
 @item @file{native-gtk-toolbar.c} @tab
@@ -14478,7 +14477,6 @@ XEUNICODE_P.
 @file{file-coding.c}
 @file{file-coding.h}
 @file{mule-coding.c}
-@file{mule-wnnfns.c}
 @end example
 
 These files implement the MULE (Asian-language) support.  Note that MULE
@@ -14504,9 +14502,6 @@ etc.  It also contains some generic coding system implementations, such
 as the binary (no-conversion) coding system and a sample gzip coding system.
 
 @file{mule-coding.c} contains the implementations of text coding systems.
-
-@file{mule-wnnfns.c} implements an interface to an external program used to
-implement the WNN input method. This is currently in beta.
 
 @example
 @file{intl.c}

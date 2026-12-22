@@ -273,10 +273,6 @@ if(HAVE_GPM)
   set(SRC_GPM_SOURCES gpmevent.c)
 endif()
 
-if(HAVE_WNN)
-  set(SRC_WNN_SOURCES mule-wnnfns.c)
-endif()
-
 if(DEBUG_XEMACS)
   set(SRC_DEBUG_SOURCES tests.c)
 endif()
@@ -398,10 +394,6 @@ endif()
 
 if(SRC_GPM_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_GPM_SOURCES})
-endif()
-
-if(SRC_WNN_SOURCES)
-  list(APPEND SRC_ALL_SOURCES ${SRC_WNN_SOURCES})
 endif()
 
 if(SRC_DEBUG_SOURCES)
@@ -527,7 +519,6 @@ set(SRC_HEADERS
   minibuf.h
   mule-charset.h
   mule-coding.h
-  mule-wnnfns.h
   opaque.h
   print.h
   process.h
@@ -679,10 +670,6 @@ endif()
 
 if(HAVE_CANNA)
   list(APPEND XEMACS_LINK_LIBRARIES ${CANNA_LIBRARIES})
-endif()
-
-if(HAVE_WNN)
-  list(APPEND XEMACS_LINK_LIBRARIES ${WNN_LIBRARIES})
 endif()
 
 if(HAVE_SSL)

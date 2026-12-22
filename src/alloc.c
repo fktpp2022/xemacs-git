@@ -5474,12 +5474,6 @@ disksave_object_finalization (void)
      after creation in Lisp. */
   disksave_finalize_mule_charset ();
 
-#ifdef HAVE_WNN
-  /* Similar reasoning. Right thing to do is move mule-wnn.c to being a module
-     in the same way Canna is. */
-  disksave_finalize_mule_wnn ();
-#endif
-
 #ifdef MEMORY_USAGE_STATS
   disksave_finalize_memusage_stats ();
 #endif /* MEMORY_USAGE_STATS */

@@ -1,6 +1,6 @@
 # Wnn Userbase Assessment
 
-> **STATUS (2026-12): Niche but alive — and the CMake probe, not the library, is what is broken.**
+> **STATUS (2026-12): Niche but alive — deleted from this fork anyway.**
 >
 > Wnn (Wnn4/Wnn6/Wnn7) is a 1980s–90s Japanese kana-kanji conversion engine
 > (the ATOK lineage: Oki Electric / OMRON, later Kyoto University's FreeWnn
@@ -10,11 +10,15 @@
 > Japanese IME integrates it, and upstream FreeWnn has been frozen since
 > ~2013.
 >
-> The finding that matters for this fork is in §2: `XEMACS_WITH_WNN` and
-> `XEMACS_WITH_WNN6` have **never been able to turn anything on** in the
-> CMake build, because the probe asks for a header and a symbol that no
-> real Wnn implementation provides. The deleted autoconf probed the right
-> ones.
+> **Decision (2026-12-22): Wnn support is deleted from this fork.** The
+> CMake probe asked for a header and a symbol that no real Wnn
+> implementation provides (§2), so `XEMACS_WITH_WNN`/`XEMACS_WITH_WNN6` had
+> never turned anything on in the CMake build. The alternative — restoring
+> autoconf-parity detection — would have flipped a long-inert build path
+> live with no way to compile-test it in this environment (binary package
+> downloads blocked), and the audit's "no dead build options" goal could
+> not be honestly claimed with the pair in place. §2 records the tree as
+> it stood before the deletion.
 
 ---
 
@@ -124,11 +128,11 @@ Restoring what autoconf did would make the options live again:
   `AC_CHECK_LIB($libwnn, jl_fi_dic_list)`),
 - `--with-wnn6` implying `--with-wnn`.
 
-This has **not** been applied in this tree: it turns a previously inert
-build path into a live one, and this sandbox cannot compile
-`src/mule-wnnfns.c` against real Wnn headers (binary package downloads are
-blocked here), so the change would ship unverified for exactly the users
-it affects. It wants a compile test on a machine with `libwnn-dev`.
+Not applied: the deletion decision (status header) was taken instead, and
+this sandbox cannot compile `src/mule-wnnfns.c` against real Wnn headers
+(binary package downloads are blocked here), so the parity fix could not
+have been verified here. Anyone restoring the capability should start from
+this section and compile-test on a machine with `libwnn-dev`.
 
 ---
 
@@ -142,17 +146,21 @@ it affects. It wants a compile test on a machine with `libwnn-dev`.
    frozen since ~2013, no mainstream Japanese IME integrates it, and the
    remaining users are those with proprietary OMRON installs or hand-built
    FreeWnn. "Niche but alive" is the honest description.
-3. **For this fork the decision is not "delete the options" — it is "fix
-   the probe".** The two WNN options are inert because of a transcription
-   error in this fork's CMake port, not because the library vanished.
-   Autoconf parity (§2.1) would make them work for the users who actually
-   still install Wnn.
-4. **Practical scope.** The audit's "no dead build options" goal cannot be
-   honestly claimed for `XEMACS_WITH_WNN`/`XEMACS_WITH_WNN6` until the
-   probe is corrected — either by fixing it (needs a compile test on a Wnn
-   host) or by deleting the options on the documented ground that the
-   CMake build cannot enable them anyway. Until then, treat them as
-   *known-inert options*, not as working ones.
+3. **This fork deleted the options rather than fixing the probe.** The two
+   WNN options were inert because of a transcription error in this fork's
+   CMake port, not because the library vanished — but restoring them
+   (§2.1) would turn a previously inert build path live, and this sandbox
+   cannot compile `src/mule-wnnfns.c` against real Wnn headers (binary
+   package downloads are blocked here), so the change would have shipped
+   unverified for exactly the users it affects. Deleting the support
+   (options, detection, `src/mule-wnnfns.c`, its consumers, and the
+   normative-doc claims) is the resolution this fork took; the autoconf
+   parity fix in §2.1 remains recorded here for whoever wants the
+   capability back on a machine that can compile-test it.
+4. **What remains live.** Canna (`XEMACS_WITH_CANNA`) stays a working
+   built-in input-method option, and the EGG/SJ3 lisp paths
+   (`egg-its` package) are unaffected — they never depended on the Wnn
+   C API.
 
 ---
 
