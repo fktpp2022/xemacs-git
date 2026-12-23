@@ -1407,8 +1407,6 @@ with editing.
                           under XEmacs/MULE.
 * Coding System Type::  An object encapsulating a way of converting between
                           different textual encodings, under XEmacs/MULE.
-* ToolTalk Message Type:: A message, in the ToolTalk IPC protocol.
-* ToolTalk Pattern Type:: A pattern, in the ToolTalk IPC protocol.
 @end menu
 
 @node Buffer Type, Marker Type, Editing Types, Editing Types
@@ -1796,19 +1794,9 @@ table is a generic char table.  @xref{Display Tables}.
 
 (not yet documented)
 
-@node Coding System Type, ToolTalk Message Type, Charset Type, Editing Types
+@node Coding System Type,  , Charset Type, Editing Types
 @subsection Coding System Type
 @cindex coding system type
-
-(not yet documented)
-
-@node ToolTalk Message Type, ToolTalk Pattern Type, Coding System Type, Editing Types
-@subsection ToolTalk Message Type
-
-(not yet documented)
-
-@node ToolTalk Pattern Type,  , ToolTalk Message Type, Editing Types
-@subsection ToolTalk Pattern Type
 
 (not yet documented)
 

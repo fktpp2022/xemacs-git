@@ -3178,14 +3178,11 @@ execute_internal_event (Lisp_Object event)
 			 subprocess termination and SIGCHLD.  */
 		      (!network_connection_p (p) ||
 		       /*
-			  When connected to ToolTalk (i.e.
-			  connected_via_filedesc_p()), it's not possible to
-			  reliably determine whether there is a message
-			  waiting for ToolTalk to receive.  ToolTalk expects
-			  to have tt_message_receive() called exactly once
-			  every time the file descriptor becomes active, so
-			  the filter function forces this by returning 0.
-			  Emacs must not interpret this as a closed pipe. */
+			  On a raw file descriptor (connected_via_filedesc_p())
+			  a read of 0 bytes does not reliably mean the far
+			  end closed: the filter may have returned 0 to force
+			  exactly one read per activation, and Emacs must not
+			  interpret that as a closed pipe. */
 		       connected_via_filedesc_p (XPROCESS (p))))
 
 		     /* On some OSs with ptys, when the process on one end of

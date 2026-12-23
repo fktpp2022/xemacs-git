@@ -273,10 +273,6 @@ if(HAVE_GPM)
   set(SRC_GPM_SOURCES gpmevent.c)
 endif()
 
-if(HAVE_WNN)
-  set(SRC_WNN_SOURCES mule-wnnfns.c)
-endif()
-
 if(DEBUG_XEMACS)
   set(SRC_DEBUG_SOURCES tests.c)
 endif()
@@ -293,16 +289,23 @@ if(HAVE_MALLOC_WARNING)
   set(SRC_MALLOC_WARNING_SOURCES vm-limit.c)
 endif()
 
-if(TOOLTALK)
-  set(SRC_TOOLTALK_SOURCES tooltalk.c)
-endif()
-
 if(HAVE_BALLOON_HELP)
   set(SRC_BALLOON_HELP_SOURCES balloon_help.c balloon-x.c)
 endif()
 
 if(HAVE_NATIVE_SOUND)
   set(SRC_NATIVE_SOUND_SOURCES linuxplay.c miscplay.c)
+endif()
+
+set(SRC_SOUND_BACKEND_SOURCES)
+if(HAVE_ALSA_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES alsaplay.c)
+endif()
+if(HAVE_NAS_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES nas.c)
+endif()
+if(HAVE_ESD_SOUND)
+  list(APPEND SRC_SOUND_BACKEND_SOURCES esd.c)
 endif()
 
 set(SRC_NUMBER_SOURCES
@@ -393,10 +396,6 @@ if(SRC_GPM_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_GPM_SOURCES})
 endif()
 
-if(SRC_WNN_SOURCES)
-  list(APPEND SRC_ALL_SOURCES ${SRC_WNN_SOURCES})
-endif()
-
 if(SRC_DEBUG_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_DEBUG_SOURCES})
 endif()
@@ -413,16 +412,21 @@ if(SRC_MALLOC_WARNING_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_MALLOC_WARNING_SOURCES})
 endif()
 
-if(SRC_TOOLTALK_SOURCES)
-  list(APPEND SRC_ALL_SOURCES ${SRC_TOOLTALK_SOURCES})
-endif()
-
 if(SRC_BALLOON_HELP_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_BALLOON_HELP_SOURCES})
 endif()
 
 if(SRC_NATIVE_SOUND_SOURCES)
   list(APPEND SRC_ALL_SOURCES ${SRC_NATIVE_SOUND_SOURCES})
+endif()
+
+if(SRC_SOUND_BACKEND_SOURCES)
+  list(APPEND SRC_ALL_SOURCES ${SRC_SOUND_BACKEND_SOURCES})
+endif()
+
+if(EXTERNAL_WIDGET AND HAVE_X_WINDOWS)
+  list(APPEND SRC_ALL_SOURCES extw-Xt.c extw-Xlib.c ExternalClient-Xlib.c
+    ExternalShell.c ExternalClient.c)
 endif()
 
 set(SRC_HEADERS
@@ -515,7 +519,6 @@ set(SRC_HEADERS
   minibuf.h
   mule-charset.h
   mule-coding.h
-  mule-wnnfns.h
   opaque.h
   print.h
   process.h
@@ -548,7 +551,6 @@ set(SRC_HEADERS
   sysdep.h
   sysdll.h
   text.h
-  tooltalk.h
   tls.h
   ui-gtk.h
   undo.h
@@ -637,18 +639,19 @@ if(HAVE_GDBM)
   list(APPEND XEMACS_LINK_LIBRARIES ${GDBM_LIBRARIES})
 endif()
 
-if(HAVE_LDAP)
-  list(APPEND XEMACS_LINK_LIBRARIES ${LDAP_LIBRARIES})
+if(HAVE_NAS_SOUND)
+  list(APPEND XEMACS_LINK_LIBRARIES ${NAS_LIBRARIES})
 endif()
-
-if(HAVE_POSTGRESQL)
-  list(APPEND XEMACS_LINK_LIBRARIES ${PostgreSQL_LIBRARIES})
+if(HAVE_ESD_SOUND)
+  list(APPEND XEMACS_LINK_LIBRARIES ${ESD_LIBRARIES})
 endif()
-
-if(HAVE_ALSA)
+if(HAVE_ALSA_SOUND)
   list(APPEND XEMACS_LINK_LIBRARIES ${ALSA_LIBRARIES})
 endif()
 
+if(HAVE_SOCKS)
+  list(APPEND XEMACS_LINK_LIBRARIES ${SOCKS_LIBRARIES})
+endif()
 if(HAVE_GPM)
   list(APPEND XEMACS_LINK_LIBRARIES ${GPM_LIBRARIES})
 endif()
@@ -661,16 +664,12 @@ if(HAVE_CANNA)
   list(APPEND XEMACS_LINK_LIBRARIES ${CANNA_LIBRARIES})
 endif()
 
-if(HAVE_WNN)
-  list(APPEND XEMACS_LINK_LIBRARIES ${WNN_LIBRARIES})
-endif()
-
 if(HAVE_SSL)
   list(APPEND XEMACS_LINK_LIBRARIES ${OPENSSL_LIBRARIES})
 endif()
 
-if(HAVE_GMP)
-  list(APPEND XEMACS_LINK_LIBRARIES ${GMP_LIBRARIES})
+if(WITH_NUMBER_TYPES)
+  list(APPEND XEMACS_LINK_LIBRARIES ${BIGNUM_LIBRARIES})
 endif()
 
 if(DL_LIBRARIES)
@@ -698,6 +697,35 @@ target_include_directories(xemacs-core PUBLIC
 
 if(HAVE_XFT)
   target_include_directories(xemacs-core PUBLIC ${XFT_INCLUDE_DIRS})
+endif()
+
+# Option-detection results must reach the compiler: on custom-prefix
+# installs the headers are outside the default search path, so finding
+# them without passing them on breaks the build the option promised.
+# PUBLIC because emacs.c (compiled into temacs/xemacs, not this library)
+# pulls socks.h/openssl/gmp.h through its own includes.
+if(HAVE_SOCKS AND SOCKS_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${SOCKS_INCLUDE})
+endif()
+if(HAVE_GPM AND GPM_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${GPM_INCLUDE})
+endif()
+if(HAVE_ESD_SOUND AND ESD_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${ESD_INCLUDE})
+endif()
+if(HAVE_NAS_SOUND AND NAS_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${NAS_INCLUDE})
+endif()
+if(HAVE_ALSA_SOUND AND ALSA_INCLUDE_DIRS)
+  target_include_directories(xemacs-core PUBLIC ${ALSA_INCLUDE_DIRS})
+endif()
+if(WITH_GMP AND GMP_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${GMP_INCLUDE})
+elseif(WITH_MPIR AND MPIR_INCLUDE)
+  target_include_directories(xemacs-core PUBLIC ${MPIR_INCLUDE})
+endif()
+if((HAVE_OPENSSL OR WITH_OPENSSL_BIGNUM) AND OPENSSL_INCLUDE_DIR)
+  target_include_directories(xemacs-core PUBLIC ${OPENSSL_INCLUDE_DIR})
 endif()
 
 target_link_libraries(xemacs-core PRIVATE CURL::libcurl ICU::uc ICU::i18n)

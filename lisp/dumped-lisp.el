@@ -195,11 +195,6 @@ in dumped-lisp.el and is not itself listed.")
 ;; after this goes the specific lisp routines for a particular input system
 ;; 97.2.5 JHod Shouldn't these go into a site-load file to allow site
 ;; or user switching of input systems???
-;(if (featurep 'wnn)
-;    (progn
-;      "egg"
-;      "egg-wnn"
-;      (setq egg-default-startup-file "eggrc-wnn")))
 
 ;; (if (and (boundp 'CANNA) CANNA)
 ;;     "canna"
@@ -275,10 +270,6 @@ in dumped-lisp.el and is not itself listed.")
 	   "msw-select"))
 ;; preload the TTY init code.
        (if (featurep 'tty) "tty-init")
-;;; Formerly in tooltalk/tooltalk-load.el
-	;; Moved to tooltalk package
-        ;; (if (featurep 'tooltalk)
-        ;;   '("tooltalk-macros" "tooltalk-util" "tooltalk-init"))
 	;; "vc-hooks"		; Packaged.  Available in two versions.
 	;; "ediff-hook"		; Packaged.
        "fontl-hooks"

@@ -262,7 +262,7 @@ if(XEMACS_WITH_X11)
     if(X11_Xext_FOUND)
       set(HAVE_XEXT 1)
     endif()
-    if(X11_Xpm_FOUND)
+    if(XEMACS_WITH_XPM AND X11_Xpm_FOUND)
       set(HAVE_XPM 1)
     endif()
     if(X11_SM_FOUND)
@@ -356,16 +356,55 @@ if(XEMACS_WITH_ZLIB)
   endif()
 endif()
 
+# --- System and Misc ---
+if(XEMACS_WITH_CDE)
+  set(HAVE_CDE 1)
+endif()
+if(XEMACS_WITH_DRAGNDROP)
+  set(HAVE_DRAGNDROP 1)
+endif()
+if(XEMACS_WITH_EXTERNAL_WIDGET)
+  set(EXTERNAL_WIDGET 1)
+endif()
+if(XEMACS_WITH_IPV6_CNAME)
+  set(IPV6_CANONICALIZE 1)
+endif()
+if(XEMACS_WITH_WMCOMMAND)
+  set(HAVE_WMCOMMAND 1)
+else()
+  set(HAVE_WMCOMMAND 0)
+endif()
+if(NOT XEMACS_WITH_SITE_LISP)
+  set(INHIBIT_SITE_LISP 1)
+else()
+  set(INHIBIT_SITE_LISP 0)
+endif()
+if(NOT XEMACS_WITH_SITE_MODULES)
+  set(INHIBIT_SITE_MODULES 1)
+else()
+  set(INHIBIT_SITE_MODULES 0)
+endif()
+if(XEMACS_WITH_QUICK_BUILD)
+  set(QUICK_BUILD 1)
+endif()
+if(XEMACS_WITH_REL_ALLOC)
+  set(REL_ALLOC 1)
+endif()
+if(XEMACS_WITH_DUMP_IN_EXEC)
+  message(FATAL_ERROR
+    "XEMACS_WITH_DUMP_IN_EXEC is ON, but embedding dump data into executable is not yet supported by the CMake build; see INSTALL for details.")
+endif()
+
 # --- Sound ---
 if(XEMACS_WITH_SOUND)
   # Native sound (OSS)
-  if(HAVE_SYS_SOUNDCARD_H)
+  if(XEMACS_WITH_OSS AND HAVE_SYS_SOUNDCARD_H)
     set(HAVE_NATIVE_SOUND 1)
     set(SOUNDCARD_H_FILE "sys/soundcard.h")
-  elseif(HAVE_LINUX_SOUNDCARD_H)
+  elseif(XEMACS_WITH_OSS AND HAVE_LINUX_SOUNDCARD_H)
     set(HAVE_NATIVE_SOUND 1)
     set(SOUNDCARD_H_FILE "linux/soundcard.h")
-  elseif(HAVE_MACHINE_SOUNDCARD_H)
+  elseif(XEMACS_WITH_OSS AND HAVE_MACHINE_SOUNDCARD_H)
     set(HAVE_NATIVE_SOUND 1)
     set(SOUNDCARD_H_FILE "machine/soundcard.h")
   endif()
@@ -492,7 +531,7 @@ if(HAVE_X_WINDOWS)
   # CMake build does not detect yet.
 endif()
 
-# --- Canna / Wnn ---
+# --- Canna ---
 if(XEMACS_WITH_CANNA)
   check_include_file("canna/ccommon.h" HAVE_CANNA_CCOMMON_H)
   if(HAVE_CANNA_CCOMMON_H)
@@ -504,27 +543,155 @@ if(XEMACS_WITH_CANNA)
   endif()
 endif()
 
-if(XEMACS_WITH_WNN)
-  check_include_file("wnn/wnnlib.h" HAVE_WNN_WNNLIB_H)
-  if(HAVE_WNN_WNNLIB_H)
-    check_library_exists("wnn" "jd_string_to_romaji" "" HAVE_LIBWNN)
-    if(HAVE_LIBWNN)
-      set(HAVE_WNN 1)
-      set(WNN_LIBRARIES "wnn")
+# --- BIGNUM / Number types ---
+if(XEMACS_WITH_BIGNUM)
+  # Try GMP, then MPIR, then OpenSSL (matching autoconf order).
+  find_path(GMP_INCLUDE gmp.h)
+  find_library(GMP_LIBRARY gmp)
+  if(GMP_INCLUDE AND GMP_LIBRARY)
+    set(WITH_GMP 1)
+    set(BIGNUM_LIBRARIES ${GMP_LIBRARY})
+  else()
+    find_path(MPIR_INCLUDE mpir.h)
+    find_library(MPIR_LIBRARY mpir)
+    if(MPIR_INCLUDE AND MPIR_LIBRARY)
+      set(WITH_MPIR 1)
+      set(BIGNUM_LIBRARIES ${MPIR_LIBRARY})
+    else()
+      find_package(OpenSSL)
+      if(OPENSSL_FOUND)
+        set(WITH_OPENSSL_BIGNUM 1)
+        set(BIGNUM_LIBRARIES ${OPENSSL_LIBRARIES})
+      endif()
     endif()
+  endif()
+  if(WITH_GMP OR WITH_MPIR OR WITH_OPENSSL_BIGNUM)
+    set(WITH_NUMBER_TYPES 1)
   endif()
 endif()
 
 # --- TLS ---
+# XEMACS_WITH_TLS option toggles TLS/SSL support. This block is the sole
+# producer of HAVE_OPENSSL/HAVE_SSL (the bignum path does not set them).
 if(XEMACS_WITH_TLS)
+  # Cheap even if the bignum block above already searched: the find_package
+  # result is cached.
   find_package(OpenSSL)
   if(OPENSSL_FOUND)
     set(WITH_TLS 1)
     set(HAVE_OPENSSL 1)
+    set(HAVE_SSL 1)
   endif()
 endif()
 
-# --- Xft / Fontconfig ---
+# --- Database ---
+# HAVE_DATABASE is set only when a backend is actually found, so the build
+# summary and database.c stay truthful (autoconf degraded the same way).
+if(XEMACS_WITH_DATABASE)
+  if(XEMACS_WITH_BERKELEY_DB)
+    find_path(BERKELEY_DB_INCLUDE db.h)
+    find_library(BERKELEY_DB_LIBRARY db)
+    if(BERKELEY_DB_INCLUDE AND BERKELEY_DB_LIBRARY)
+      set(HAVE_DATABASE 1)
+      set(HAVE_BERKELEY_DB 1)
+      set(HAVE_DB 1)
+      set(BerkeleyDB_LIBRARIES ${BERKELEY_DB_LIBRARY})
+      set(DB_H_FILE "${BERKELEY_DB_INCLUDE}/db.h")
+    endif()
+  endif()
+  if(NOT HAVE_DATABASE AND XEMACS_WITH_GDBM)
+    # PATH_SUFFIXES gdbm: find_path returns the directory containing the
+    # header, so NDBM_H_FILE below is right for /usr/include/ndbm.h and
+    # /usr/include/gdbm/ndbm.h alike.
+    find_path(GDBM_INCLUDE ndbm.h PATH_SUFFIXES gdbm)
+    find_library(GDBM_LIBRARY gdbm)
+    if(GDBM_INCLUDE AND GDBM_LIBRARY)
+      set(HAVE_DATABASE 1)
+      set(HAVE_GDBM 1)
+      set(HAVE_DBM 1)
+      set(GDBM_LIBRARIES ${GDBM_LIBRARY})
+      set(NDBM_H_FILE "${GDBM_INCLUDE}/ndbm.h")
+    endif()
+  endif()
+endif()
+
+# --- GTK / MS Windows ---
+# Neither is honored by the CMake build: nothing produces HAVE_GTK or
+# HAVE_MS_WINDOWS, so a bare summary line would lie.
+if(XEMACS_WITH_GTK)
+  message(FATAL_ERROR
+    "XEMACS_WITH_GTK is ON, but GTK is not supported by the "
+    "CMake build; see INSTALL for details.")
+endif()
+if(XEMACS_WITH_MSW)
+  message(FATAL_ERROR
+    "XEMACS_WITH_MSW is ON, but the MS Windows GUI is not supported "
+    "by the CMake build; see INSTALL for details.")
+endif()
+
+# --- LDAP / PostgreSQL ---
+# The legacy eldap.c/postgresql.c modules reach into pre-LDAPv3 library
+# internals (opaque `LDAP` struct in modern OpenLDAP); unsupported in the
+# CMake build until they are modernized.
+if(XEMACS_WITH_LDAP)
+  message(FATAL_ERROR
+    "XEMACS_WITH_LDAP is ON, but LDAP is not supported by the "
+    "CMake build; see INSTALL for details.")
+endif()
+if(XEMACS_WITH_POSTGRESQL)
+  message(FATAL_ERROR
+    "XEMACS_WITH_POSTGRESQL is ON, but PostgreSQL is not supported by the "
+    "CMake build; see INSTALL for details.")
+endif()
+
+# --- ALSA (Sound) ---
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_ALSA)
+  find_package(ALSA)
+  if(ALSA_FOUND)
+    set(HAVE_ALSA_SOUND 1)
+  endif()
+endif()
+
+# --- NAS (Sound) ---
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_NAS)
+  find_path(NAS_INCLUDE audio/audiolib.h)
+  find_library(NAS_LIBRARY audio)
+  if(NAS_INCLUDE AND NAS_LIBRARY)
+    set(HAVE_NAS_SOUND 1)
+    set(NAS_LIBRARIES ${NAS_LIBRARY})
+  endif()
+endif()
+
+# --- ESD (Sound) ---
+if(XEMACS_WITH_SOUND AND XEMACS_WITH_ESD)
+  find_path(ESD_INCLUDE esd.h)
+  find_library(ESD_LIBRARY esd)
+  if(ESD_INCLUDE AND ESD_LIBRARY)
+    set(HAVE_ESD_SOUND 1)
+    set(ESD_LIBRARIES ${ESD_LIBRARY})
+  endif()
+endif()
+
+# --- GPM (Mouse) ---
+if(XEMACS_WITH_GPM)
+  find_path(GPM_INCLUDE gpm.h)
+  find_library(GPM_LIBRARY gpm)
+  if(GPM_INCLUDE AND GPM_LIBRARY)
+    set(HAVE_GPM 1)
+    set(GPM_LIBRARIES ${GPM_LIBRARY})
+  endif()
+endif()
+
+# --- SOCKS ---
+if(XEMACS_WITH_SOCKS)
+  find_path(SOCKS_INCLUDE socks.h)
+  find_library(SOCKS_LIBRARY socks)
+  if(SOCKS_INCLUDE AND SOCKS_LIBRARY)
+    set(HAVE_SOCKS 1)
+    set(SOCKS_LIBRARIES ${SOCKS_LIBRARY})
+  endif()
+endif()
+
 # Xft sub-options force Xft emacs on (matching autoconf behavior)
 if(XEMACS_WITH_XFT_MENUBARS OR XEMACS_WITH_XFT_TABS OR XEMACS_WITH_XFT_GAUGES)
   if(NOT XEMACS_WITH_XFT)

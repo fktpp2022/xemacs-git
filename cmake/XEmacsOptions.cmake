@@ -1,7 +1,6 @@
 option(XEMACS_WITH_X11 "Enable X11 window system support" ON)
-option(XEMACS_WITH_GTK "Enable GTK window system support" OFF)
-option(XEMACS_WITH_GNOME "Enable GNOME desktop support" OFF)
-option(XEMACS_WITH_MSW "Enable MS Windows GUI support" OFF)
+option(XEMACS_WITH_GTK "Enable GTK window system support (the CMake build cannot currently build it)" OFF)
+option(XEMACS_WITH_MSW "Enable MS Windows GUI support (the CMake build cannot currently build it)" OFF)
 
 option(XEMACS_WITH_TOOLBARS "Enable toolbar support" ON)
 option(XEMACS_WITH_WMCOMMAND "Handle WM_COMMAND properly" ON)
@@ -33,18 +32,14 @@ option(XEMACS_WITH_ESD "Enable Enlightened Sound Daemon support" OFF)
 option(XEMACS_WITH_DATABASE "Enable database support" ON)
 option(XEMACS_WITH_BERKELEY_DB "Enable Berkeley DB support" ON)
 option(XEMACS_WITH_GDBM "Enable GDBM support" ON)
-option(XEMACS_WITH_LDAP "Enable LDAP support" ON)
-option(XEMACS_WITH_POSTGRESQL "Enable PostgreSQL support" ON)
+option(XEMACS_WITH_LDAP "Enable LDAP support (the CMake build cannot currently build it)" OFF)
+option(XEMACS_WITH_POSTGRESQL "Enable PostgreSQL support (the CMake build cannot currently build it)" OFF)
 
 option(XEMACS_WITH_XIM "Enable XIM input method support" ON)
 option(XEMACS_WITH_CANNA "Enable Canna Japanese input method" OFF)
-option(XEMACS_WITH_WNN "Enable Wnn Asian input method" OFF)
-option(XEMACS_WITH_WNN6 "Enable Wnn6 Asian input method" OFF)
 option(XEMACS_WITH_XFS "Enable X FontSet multilingual menubar support" OFF)
 
-option(XEMACS_WITH_TOOLTALK "Enable ToolTalk IPC protocol support" OFF)
 option(XEMACS_WITH_SOCKS "Enable SOCKS proxy support" OFF)
-option(XEMACS_WITH_DNET "Enable DECnet support" OFF)
 option(XEMACS_WITH_IPV6_CNAME "Try IPv6 information first when canonicalizing host names" OFF)
 option(XEMACS_WITH_TLS "Enable TLS/SSL connection support" ON)
 
@@ -90,7 +85,6 @@ set_property(CACHE XEMACS_WITH_WIDGETS_TYPE PROPERTY STRINGS yes no lucid motif 
 
 set(EMACS_IS_BETA ON CACHE BOOL "Build as beta version")
 
-option(XEMACS_BUILD_TESTS "Build test programs" OFF)
 option(XEMACS_INSTALL_DOC "Install documentation" ON)
 option(XEMACS_INSTALL_LISP "Install Lisp files" ON)
 option(XEMACS_INSTALL_ETC "Install etc files" ON)

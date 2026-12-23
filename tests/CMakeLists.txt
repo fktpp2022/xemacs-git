@@ -96,6 +96,11 @@ foreach(gui_gate cnfonts-xemacs-gui cnfonts-command-matrix-gui font-layer-gui
 endforeach()
 
 # The reported configuration options must match what was actually compiled.
+# Decision from the option-surface audit (#246): not extended —
+# system-configuration-options only ever reports menubars/scrollbars/widgets
+# (root CMakeLists.txt), so the options deleted by that audit never appeared
+# here and FAIL_REGULAR_EXPRESSION needs no new entries. The new
+# unsupported-option guards are covered by configure-widget-dialog-guard.
 set(EXPECTED_CONFIG_OPTIONS "")
 if(HAVE_MENUBARS)
   string(APPEND EXPECTED_CONFIG_OPTIONS " '--with-menubars=${XEMACS_WITH_MENUBARS_TYPE}'")
@@ -143,6 +148,8 @@ set_tests_properties(no-autotools-footprint PROPERTIES
   TIMEOUT 60
   PASS_REGULAR_EXPRESSION "TOTAL: 2 checks, 0 failures")
 
+# The name is historical: this now probes every unsupported-option guard
+# (widgets, dialogs, GTK, MSW, LDAP, PostgreSQL, DUMP_IN_EXEC).
 add_test(
   NAME configure-widget-dialog-guard
   COMMAND "${CMAKE_COMMAND}"
@@ -184,6 +191,22 @@ add_test(
     -P "${CMAKE_CURRENT_SOURCE_DIR}/normative-docs-truthful-test.cmake"
 )
 set_tests_properties(normative-docs-truthful PROPERTIES TIMEOUT 60)
+
+# #246: the generated install report is a flat yes/no summary.  Its
+# autoconf-style @if/@else/@endif conditionals were never evaluated by
+# configure_file, so every entry printed both answers and the literal
+# @if(...)@ tokens.  Fixture-free: greps the built artifact for any
+# leftover conditional token or duplicated label.
+add_test(
+  NAME installation-report-truthful
+  COMMAND "${CMAKE_COMMAND}"
+    "-DArtifact=${CMAKE_BINARY_DIR}/Installation.txt"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/installation-report-truthful-test.cmake"
+)
+set_tests_properties(installation-report-truthful PROPERTIES
+  TIMEOUT 60
+  FIXTURES_REQUIRED xemacs_build
+)
 
 # Convenience target: `make check` runs ctest
 add_custom_target(check

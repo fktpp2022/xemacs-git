@@ -1674,8 +1674,7 @@ tables.\n"))
 Sorry, no information about my XEmacs contributions yet.\n"))
     (hmuller
      (widget-insert "\
-Author of the code used to connect XEmacs with ToolTalk, and of an
-early client of the external Emacs widget.\n"))
+Author of an early client of the external Emacs widget.\n"))
     (hniksic
      (widget-insert
       "\

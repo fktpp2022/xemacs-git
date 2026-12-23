@@ -2062,14 +2062,11 @@ EsounD.
 XEmacs 21 supports database protocols with LISP bindings, currently
 including Berkeley DB, LDAP, and PostgreSQL (21.2 only).
 
-XEmacs 20 and 21 support the Canna, Wnn, and SJ3 Japanese input method
+XEmacs 20 and 21 support the Canna and SJ3 Japanese input method
 servers directly, as well as through the X Input Method (XIM)
 protocol. GNU Emacs 20 supports only the XIM protocol. Both Emacsen
 support the Quail family of input methods (implemented in LISP) for many
 languages.
-
-XEmacs provides support for ToolTalk on systems that have
-it.
 
 @item Packaged LISP Libraries
 Many more packages are provided standard with XEmacs than with GNU Emacs
@@ -2654,9 +2651,6 @@ Display time & date on the modeline.
 @item tm
 Emacs MIME support. Not needed for gnus >= 5.8.0.
 
-@item tooltalk
-Support for building with Tooltalk.
-
 @item tpu
 DEC EDIT/TPU support.
 
@@ -2725,7 +2719,7 @@ support.
 MULE: Lisp Interface to EDICT, Kanji Dictionary.
 
 @item egg-its
-MULE: Wnn (4.2 and 6) support.  SJ3 support.
+MULE: SJ3 support.
 
 @item latin-unity
 MULE: find single ISO 8859 character set to encode a buffer.
@@ -2880,13 +2874,12 @@ especially in modern GUI systems the habit of using bucky bits has
 fallen into sad disuse, and many XIM systems are poorly configured for
 use with Emacs.  For example, the kinput2 input manager (a separate
 process providing an interface between Japanese dictionary servers such
-as Canna and Wnn, and the application) tends to gobble up keystrokes
+as Canna, and the application) tends to gobble up keystrokes
 generating Meta characters.  This means that to edit while using an XIM
 input method, you must toggle the input method off every time you want
 to use @kbd{M-f}.  Your mileage may vary.
 
-@emph{Library interfaces} are most common for Japanese, although Wnn
-supports Chinese (traditional and simplified) and Korean.  There are
+@emph{Library interfaces} are most common for Japanese.  There are
 Chinese and Korean input servers available, but we do not know of any
 patches for XEmacs to use them directly.  You can use them via
 IM-enabled terminals, by manipulating the terminal coding systems.  We
@@ -2895,21 +2888,15 @@ these systems is that they are very powerful, and on platforms where
 they are available there is typically a wide range of applications that
 support them.  Thus your input skills are portable across applications.
 
-Mule provides built-in interfaces to the following input methods: Wnn4,
-Wnn6, Canna, and SJ3.  These can be configured at build time.  There are
-patches available (no URL, sorry) to support the SKK server, as well.
-Wnn and SJ3 use the @code{egg} user interface.  The interface for Canna
-is specialized to Canna.
-
-Wnn supports Japanese, Chinese and Korean. It is made by OMRON and Kyôto
-University. It is a powerful and complex system.  Wnn4 is free and Wnn6
-is not.  Wnn uses grammatical hints and probability of word association,
-so in principle Wnn can be cleverer than other methods.
+Mule provides a built-in interface to the Canna input method; it can
+be configured at build time.  There are patches available (no URL,
+sorry) to support the SKK server, as well.  SJ3 uses the @code{egg}
+user interface via the @code{egg-its} package.  The interface for
+Canna is specialized to Canna.
 
 Canna, made by NEC, supports only Japanese.  It is a simple and powerful
 system. Canna uses only grammar, but its grammar and dictionary are
-quite sophisticated.  So for standard modern Japanese, Canna seems
-cleverer than Wnn4. In addition, the UNIX version of Canna is free (now
+quite sophisticated.  In addition, the UNIX version of Canna is free (now
 there is a Microsoft Windows version).
 
 SJ3, by Sony, supports only Japanese.
@@ -2923,7 +2910,7 @@ It translates ASCII inputs to Kana/PinYin/Hangul characters.
 
 @item
 Kana/PinYin/Hangul to Kanji transfer layer.
-The interface layer to network Kana-Kanji server (Wnn and Sj3).
+The interface layer to the network Kana-Kanji server (Sj3).
 @end enumerate
 
 These input methods are modal.  They have a raw (alphabet) mode, a
@@ -8271,10 +8258,6 @@ XEmacs and put the following in one of your startup files
 (e.g. site-start.el or .emacs):
 
 @lisp
-(when (featurep 'tooltalk)
-  (load "tooltalk-macros")
-  (load "tooltalk-util")
-  (load "tooltalk-init"))
 (when (featurep 'sparcworks)
   (load "sunpro-init")
   (load "ring")

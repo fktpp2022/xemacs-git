@@ -68,7 +68,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 
 struct unix_process_data
 {
-  /* Non-0 if this is really a ToolTalk channel. */
+  /* Non-0 if this is really a raw file-descriptor channel. */
   int connected_via_filedesc_p;
   /* Descriptor by which we read from this process.  -1 for dead process */
   int infd;
@@ -135,8 +135,7 @@ close_process_descs (void)
 
 /* connect to an existing file descriptor.  This is very similar to
    open-network-stream except that it assumes that the connection has
-   already been initialized.  It is currently used for ToolTalk
-   communication. */
+   already been initialized. */
 
 /* This function used to be visible on the Lisp level, but there is no
    real point in doing that.  Here is the doc string:
@@ -1342,10 +1341,10 @@ unix_create_process (Lisp_Process *p,
   }
 }
 
-/* Return nonzero if this process is a ToolTalk connection. */
+/* Return nonzero if this process is connected via a raw file descriptor. */
 
 static int
-unix_tooltalk_connection_p (Lisp_Process *p)
+unix_connected_via_filedesc_p (Lisp_Process *p)
 {
   return UNIX_DATA (p)->connected_via_filedesc_p;
 }
@@ -2308,7 +2307,7 @@ vars_of_process_unix (void)
 
   PROCESS_HAS_METHOD (unix, init_process_io_handles);
   PROCESS_HAS_METHOD (unix, create_process);
-  PROCESS_HAS_METHOD (unix, tooltalk_connection_p);
+  PROCESS_HAS_METHOD (unix, connected_via_filedesc_p);
   PROCESS_HAS_METHOD (unix, set_window_size);
 
 #ifdef HAVE_WAITPID

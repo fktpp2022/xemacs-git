@@ -380,7 +380,6 @@ Epoch 4.0 released August 27, 1990.
      menubar-x.c (sort of)
      mule-canna.c (sort of)
      mule-coding.c (scattered in the file)
-     mule-wnn.c (in japanese)
      redisplay.c (various scattered)
      regex.c (various scattered)
      sysdep.c (maybe; wait_for_termination)
@@ -445,10 +444,6 @@ Epoch 4.0 released August 27, 1990.
 
 #ifdef HAVE_SHLIB
 #include "sysdll.h"
-#endif
-
-#ifdef TOOLTALK
-#include TT_C_H_FILE
 #endif
 
 #ifdef WIN32_ANY
@@ -1571,10 +1566,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       syms_of_unicode ();
       syms_of_mule_charset ();
       syms_of_mule_coding ();
-#ifdef HAVE_WNN
-      syms_of_mule_wnn ();
-#endif
-
 #ifdef WIN32_ANY
       syms_of_intl_win32 ();
 #endif
@@ -1585,10 +1576,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
 
 #ifdef SYMS_MACHINE
       SYMS_MACHINE;
-#endif
-
-#ifdef TOOLTALK
-      syms_of_tooltalk ();
 #endif
 
 #ifdef SUNPRO
@@ -2050,14 +2037,6 @@ main_1 (int argc, Wexttext **argv, Wexttext **UNUSED (envp), int restart)
       vars_of_mule_charset ();
       vars_of_unicode ();
       vars_of_mule_coding ();
-#ifdef HAVE_WNN
-      vars_of_mule_wnn ();
-#endif
-
-#ifdef TOOLTALK
-      vars_of_tooltalk ();
-#endif
-
 #ifdef SUNPRO
       vars_of_sunpro ();
 #endif
@@ -2763,10 +2742,6 @@ arguments: (&rest ARGS)
   /* Usually called from disksave_object_finalization(). */
   disksave_finalize_mule_charset ();
 
-#ifdef HAVE_WNN
-  disksave_finalize_mule_wnn ();
-#endif
-
   LONGJMP (run_temacs_catch, 1);
   RETURN_NOT_REACHED (Qnil);
 }
@@ -3296,14 +3271,6 @@ shut_down_emacs (int sig, Lisp_Object stuff, int no_auto_save)
 #ifdef CLASH_DETECTION
   unlock_all_files ();
 #endif
-
-#ifdef TOOLTALK
-  tt_session_quit (tt_default_session ());
-#if 0
-  /* The following crashes when built on X11R5 and run on X11R6 */
-  tt_close ();
-#endif
-#endif /* TOOLTALK */
 }
 
 DEFUN_NORETURN ("kill-emacs", Fkill_emacs, 0, 1, "P", /*

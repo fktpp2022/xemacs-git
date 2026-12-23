@@ -104,6 +104,3 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 #include "ui-gtk.h"
 #endif
 
-#ifdef TOOLTALK
-#include "tooltalk.h"
-#endif

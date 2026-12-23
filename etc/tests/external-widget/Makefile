@@ -18,7 +18,7 @@
 
 DESTDIR=
 
-CFLAGS += -Xc -g -DTOOLTALK
+CFLAGS += -Xc -g
 EMACSHOME = ../../..
 EMACSLIBDIR = $(EMACSHOME)/editor/src
 EMACSINCLUDEDIR = $(EMACSHOME)/editor/src
@@ -37,8 +37,8 @@ LDFLAGS += -R$(OPENWINHOME)/lib:$(EMACSLIBDIR) -g
 
 TM_OBJS = test-ew-motif.o
 TXL_OBJS = test-ew-xlib.o
-MOTIF_LIBS = -Bstatic -lextcli_Xm -Bdynamic -lXm -lXt -ltt -lX11 -lgen -lm 
-XLIB_LIBS = -Bstatic -lextcli_Xlib -Bdynamic -ltt -lX11 -lgen -lm 
+MOTIF_LIBS = -Bstatic -lextcli_Xm -Bdynamic -lXm -lXt -lX11 -lgen -lm 
+XLIB_LIBS = -Bstatic -lextcli_Xlib -Bdynamic -lX11 -lgen -lm 
 
 all: test-ew-motif
 
