@@ -306,8 +306,6 @@ enum lrecord_type
   lrecord_type_symbol,			/* Lisp_Symbol */
   lrecord_type_timeout,			/* Lisp_Timeout */
   lrecord_type_toolbar_button,		/* struct toolbar_button */
-  lrecord_type_tooltalk_message,	/* Lisp_Tooltalk_Message */
-  lrecord_type_tooltalk_pattern,	/* Lisp_Tooltalk_Pattern */
   lrecord_type_vector,			/* Lisp_Vector */
   lrecord_type_weak_list,		/* struct weak_list */
   lrecord_type_window,			/* struct window */

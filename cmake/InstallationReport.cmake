@@ -2,11 +2,10 @@
 # configure_file(@ONLY) substitutes @VAR@ only: it cannot evaluate the
 # autoconf-style @if/@else/@endif blocks the template used to carry, which
 # landed in the output verbatim (every entry printed both "yes" and "no").
-# Each entry becomes one "Label: @REPORT_<var>@" line instead, fed from this
-# file's REPORT_<var> variables.  Names differ where the CMake build uses a
-# different macro than autoconf did (HAVE_ALSA -> HAVE_ALSA_SOUND, ...);
-# an unset variable reports "no", which is the truth for an unimplemented
-# feature (GTK, MSW, dialogs, widgets, widget types, bzip2, mail "pop").
+# Each entry is one "Label: @REPORT_<var>@" line, fed from the variables
+# this file sets.  An unset variable reports "no", which is the truth for
+# an unimplemented feature (GTK, MSW, dialogs, widgets, widget types,
+# bzip2, mail "pop").
 
 function(set_report_var tpl_var cmake_var)
   if(${cmake_var})
@@ -16,65 +15,47 @@ function(set_report_var tpl_var cmake_var)
   endif()
 endfunction()
 
-set_report_var(HAVE_X_WINDOWS HAVE_X_WINDOWS)
-set_report_var(HAVE_GTK HAVE_GTK)
-set_report_var(HAVE_MS_WINDOWS HAVE_MS_WINDOWS)
-set_report_var(HAVE_PNG HAVE_PNG)
-set_report_var(HAVE_JPEG HAVE_JPEG)
-set_report_var(HAVE_TIFF HAVE_TIFF)
-set_report_var(HAVE_GIF HAVE_GIF)
-set_report_var(HAVE_XPM HAVE_XPM)
-set_report_var(HAVE_XFACE HAVE_XFACE)
-set_report_var(HAVE_SOUND HAVE_NATIVE_SOUND)
-set_report_var(HAVE_ALSA HAVE_ALSA_SOUND)
-set_report_var(HAVE_OSS HAVE_NATIVE_SOUND)
-set_report_var(HAVE_NAS HAVE_NAS_SOUND)
-set_report_var(HAVE_ESD HAVE_ESD_SOUND)
-set_report_var(HAVE_DATABASE HAVE_DATABASE)
-set_report_var(HAVE_DB HAVE_DB)
-set_report_var(HAVE_GDBM HAVE_GDBM)
-set_report_var(HAVE_XIM HAVE_XIM)
-set_report_var(HAVE_CANNA HAVE_CANNA)
-set_report_var(HAVE_MENUBARS HAVE_MENUBARS)
-set_report_var(HAVE_SCROLLBARS HAVE_SCROLLBARS)
-set_report_var(HAVE_DIALOGS HAVE_DIALOGS)
-set_report_var(HAVE_TOOLBARS HAVE_TOOLBARS)
-set_report_var(HAVE_WIDGETS HAVE_WIDGETS)
-set_report_var(HAVE_LUCID_WIDGETS HAVE_LUCID_WIDGETS)
-set_report_var(HAVE_MOTIF_WIDGETS HAVE_MOTIF_WIDGETS)
-set_report_var(HAVE_ATHENA_WIDGETS HAVE_ATHENA_WIDGETS)
-set_report_var(HAVE_GTK_WIDGETS HAVE_GTK_WIDGETS)
-set_report_var(HAVE_MSW_WIDGETS HAVE_MSW_WIDGETS)
-set_report_var(HAVE_TTY HAVE_TTY)
-set_report_var(HAVE_NCURSES HAVE_NCURSES)
-set_report_var(HAVE_GPM HAVE_GPM)
-set_report_var(HAVE_XFT HAVE_XFT)
-set_report_var(HAVE_FONTCONFIG HAVE_FONTCONFIG)
-set_report_var(HAVE_XFS USE_XFONTSET)
-set_report_var(HAVE_ZLIB HAVE_ZLIB)
-set_report_var(HAVE_BZIP2 HAVE_BZIP2)
-set_report_var(HAVE_MODULES HAVE_MODULES)
-set_report_var(HAVE_SSL HAVE_SSL)
-set_report_var(HAVE_GMP WITH_NUMBER_TYPES)
-set_report_var(HAVE_CDE HAVE_CDE)
-set_report_var(HAVE_DRAGNDROP HAVE_DRAGNDROP)
-set_report_var(HAVE_EXTERNAL_WIDGET EXTERNAL_WIDGET)
-set_report_var(HAVE_WMCOMMAND HAVE_WMCOMMAND)
-set_report_var(HAVE_CLASH_DETECTION CLASH_DETECTION)
-set_report_var(HAVE_SESSION HAVE_SESSION)
-set_report_var(DEBUG_XEMACS DEBUG_XEMACS)
-set_report_var(ERROR_CHECK_TYPES ERROR_CHECK_TYPES)
-set_report_var(EMACS_ASSERT USE_ASSERTIONS)
-set_report_var(MEMORY_USAGE_STATS MEMORY_USAGE_STATS)
-set_report_var(QUICK_BUILD QUICK_BUILD)
-set_report_var(EMACS_DUMP_IN_EXEC XEMACS_WITH_DUMP_IN_EXEC)
-set_report_var(HAVE_REL_ALLOC REL_ALLOC)
-set_report_var(HAVE_MAIL_LOCKF MAIL_LOCK_LOCKF)
-set_report_var(HAVE_MAIL_FLOCK MAIL_LOCK_FLOCK)
-set_report_var(HAVE_MAIL_LOCKFILE MAIL_LOCK_DOT)
-set_report_var(HAVE_MAIL_LOCKING MAIL_LOCK_LOCKING)
-set_report_var(HAVE_MAIL_MMDF MAIL_LOCK_MMDF)
-set_report_var(HAVE_MAIL_POP MAIL_LOCK_POP)
+# Entries whose CMake variable carries the same name as the template label.
+foreach(v
+    HAVE_X_WINDOWS HAVE_GTK HAVE_MS_WINDOWS HAVE_PNG HAVE_JPEG HAVE_TIFF
+    HAVE_GIF HAVE_XPM HAVE_XFACE HAVE_DATABASE HAVE_DB HAVE_GDBM HAVE_XIM
+    HAVE_CANNA HAVE_MENUBARS HAVE_SCROLLBARS HAVE_DIALOGS HAVE_TOOLBARS
+    HAVE_WIDGETS HAVE_LUCID_WIDGETS HAVE_MOTIF_WIDGETS HAVE_ATHENA_WIDGETS
+    HAVE_GTK_WIDGETS HAVE_MSW_WIDGETS HAVE_TTY HAVE_NCURSES HAVE_GPM
+    HAVE_XFT HAVE_FONTCONFIG HAVE_ZLIB HAVE_BZIP2 HAVE_MODULES HAVE_SSL
+    HAVE_CDE HAVE_DRAGNDROP HAVE_WMCOMMAND HAVE_SESSION DEBUG_XEMACS
+    ERROR_CHECK_TYPES MEMORY_USAGE_STATS QUICK_BUILD)
+  set_report_var(${v} ${v})
+endforeach()
+
+# Entries whose CMake variable was renamed from the autoconf macro:
+# "template label=CMake variable".
+set(renamed
+    HAVE_SOUND=HAVE_NATIVE_SOUND
+    HAVE_ALSA=HAVE_ALSA_SOUND
+    HAVE_OSS=HAVE_NATIVE_SOUND
+    HAVE_NAS=HAVE_NAS_SOUND
+    HAVE_ESD=HAVE_ESD_SOUND
+    HAVE_GMP=WITH_NUMBER_TYPES
+    HAVE_EXTERNAL_WIDGET=EXTERNAL_WIDGET
+    HAVE_CLASH_DETECTION=CLASH_DETECTION
+    HAVE_XFS=USE_XFONTSET
+    EMACS_DUMP_IN_EXEC=XEMACS_WITH_DUMP_IN_EXEC
+    EMACS_ASSERT=USE_ASSERTIONS
+    HAVE_REL_ALLOC=REL_ALLOC
+    HAVE_MAIL_LOCKF=MAIL_LOCK_LOCKF
+    HAVE_MAIL_FLOCK=MAIL_LOCK_FLOCK
+    HAVE_MAIL_LOCKFILE=MAIL_LOCK_DOT
+    HAVE_MAIL_LOCKING=MAIL_LOCK_LOCKING
+    HAVE_MAIL_MMDF=MAIL_LOCK_MMDF
+    HAVE_MAIL_POP=MAIL_LOCK_POP)
+
+foreach(pair IN LISTS renamed)
+  string(REPLACE "=" ";" kv "${pair}")
+  list(GET kv 0 tpl)
+  list(GET kv 1 var)
+  set_report_var(${tpl} ${var})
+endforeach()
 
 # The one entry carrying a value, not a flag: "GTK: yes (GTKx.y)".
 if(REPORT_HAVE_GTK AND GTK_VERSION)
