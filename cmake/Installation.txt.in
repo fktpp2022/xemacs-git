@@ -49,398 +49,150 @@ Configuration: @EMACS_CONFIGURATION@
   Window system:
   --------------
 
-@if(HAVE_X_WINDOWS)@
-  X11: yes
-@else@
-  X11: no
-@endif@
+  X11: @REPORT_HAVE_X_WINDOWS@
 
-@if(HAVE_GTK)@
-  GTK: yes (GTK@GTK_VERSION@)
-@else@
-  GTK: no
-@endif@
+  GTK: @GTK_REPORT@
 
-@if(HAVE_MS_WINDOWS)@
-  MS Windows: yes
-@else@
-  MS Windows: no
-@endif@
+  MS Windows: @REPORT_HAVE_MS_WINDOWS@
 
   Image formats:
   --------------
 
-@if(HAVE_PNG)@
-  PNG: yes
-@else@
-  PNG: no
-@endif@
+  PNG: @REPORT_HAVE_PNG@
 
-@if(HAVE_JPEG)@
-  JPEG: yes
-@else@
-  JPEG: no
-@endif@
+  JPEG: @REPORT_HAVE_JPEG@
 
-@if(HAVE_TIFF)@
-  TIFF: yes
-@else@
-  TIFF: no
-@endif@
+  TIFF: @REPORT_HAVE_TIFF@
 
-@if(HAVE_GIF)@
-  GIF: yes
-@else@
-  GIF: no
-@endif@
+  GIF: @REPORT_HAVE_GIF@
 
-@if(HAVE_XPM)@
-  XPM: yes
-@else@
-  XPM: no
-@endif@
+  XPM: @REPORT_HAVE_XPM@
 
-@if(HAVE_XFACE)@
-  X-Face: yes
-@else@
-  X-Face: no
-@endif@
+  X-Face: @REPORT_HAVE_XFACE@
 
   Sound support:
   --------------
 
-@if(HAVE_SOUND)@
-  Sound: yes
-@else@
-  Sound: no
-@endif@
+  Sound: @REPORT_HAVE_SOUND@
 
-@if(HAVE_ALSA)@
-  ALSA: yes
-@else@
-  ALSA: no
-@endif@
+  ALSA: @REPORT_HAVE_ALSA@
 
-@if(HAVE_OSS)@
-  OSS: yes
-@else@
-  OSS: no
-@endif@
+  OSS: @REPORT_HAVE_OSS@
 
-@if(HAVE_NAS)@
-  NAS: yes
-@else@
-  NAS: no
-@endif@
+  NAS: @REPORT_HAVE_NAS@
 
-@if(HAVE_ESD)@
-  ESD: yes
-@else@
-  ESD: no
-@endif@
+  ESD: @REPORT_HAVE_ESD@
 
   Database support:
   -----------------
 
-@if(HAVE_DATABASE)@
-  Database: yes
-@else@
-  Database: no
-@endif@
+  Database: @REPORT_HAVE_DATABASE@
 
-@if(HAVE_DB)@
-  Berkeley DB: yes
-@else@
-  Berkeley DB: no
-@endif@
+  Berkeley DB: @REPORT_HAVE_DB@
 
-@if(HAVE_GDBM)@
-  GDBM: yes
-@else@
-  GDBM: no
-@endif@
-
-@if(HAVE_LDAP)@
-  LDAP: yes
-@else@
-  LDAP: no
-@endif@
-
-@if(HAVE_POSTGRESQL)@
-  PostgreSQL: yes
-@else@
-  PostgreSQL: no
-@endif@
+  GDBM: @REPORT_HAVE_GDBM@
 
   Input methods:
   --------------
 
-@if(HAVE_XIM)@
-  XIM: yes
-@else@
-  XIM: no
-@endif@
+  XIM: @REPORT_HAVE_XIM@
 
-@if(HAVE_CANNA)@
-  Canna: yes
-@else@
-  Canna: no
-@endif@
+  Canna: @REPORT_HAVE_CANNA@
 
   Widgets:
   --------
 
-@if(HAVE_MENUBARS)@
-  Menubars: yes
-@else@
-  Menubars: no
-@endif@
+  Menubars: @REPORT_HAVE_MENUBARS@
 
-@if(HAVE_SCROLLBARS)@
-  Scrollbars: yes
-@else@
-  Scrollbars: no
-@endif@
+  Scrollbars: @REPORT_HAVE_SCROLLBARS@
 
-@if(HAVE_DIALOGS)@
-  Dialogs: yes
-@else@
-  Dialogs: no
-@endif@
+  Dialogs: @REPORT_HAVE_DIALOGS@
 
-@if(HAVE_TOOLBARS)@
-  Toolbars: yes
-@else@
-  Toolbars: no
-@endif@
+  Toolbars: @REPORT_HAVE_TOOLBARS@
 
-@if(HAVE_WIDGETS)@
-  Widgets: yes
-@else@
-  Widgets: no
-@endif@
+  Widgets: @REPORT_HAVE_WIDGETS@
 
   Widget types:
   ------------
 
-@if(HAVE_LUCID_WIDGETS)@
-  Lucid widgets: yes
-@else@
-  Lucid widgets: no
-@endif@
+  Lucid widgets: @REPORT_HAVE_LUCID_WIDGETS@
 
-@if(HAVE_MOTIF_WIDGETS)@
-  Motif widgets: yes
-@else@
-  Motif widgets: no
-@endif@
+  Motif widgets: @REPORT_HAVE_MOTIF_WIDGETS@
 
-@if(HAVE_ATHENA_WIDGETS)@
-  Athena widgets: yes
-@else@
-  Athena widgets: no
-@endif@
+  Athena widgets: @REPORT_HAVE_ATHENA_WIDGETS@
 
-@if(HAVE_GTK_WIDGETS)@
-  GTK widgets: yes
-@else@
-  GTK widgets: no
-@endif@
+  GTK widgets: @REPORT_HAVE_GTK_WIDGETS@
 
-@if(HAVE_MSW_WIDGETS)@
-  MS Windows widgets: yes
-@else@
-  MS Windows widgets: no
-@endif@
+  MS Windows widgets: @REPORT_HAVE_MSW_WIDGETS@
 
   Other features:
   ---------------
 
-@if(HAVE_TTY)@
-  TTY support: yes
-@else@
-  TTY support: no
-@endif@
+  TTY support: @REPORT_HAVE_TTY@
 
-@if(HAVE_NCURSES)@
-  Ncurses: yes
-@else@
-  Ncurses: no
-@endif@
+  Ncurses: @REPORT_HAVE_NCURSES@
 
-@if(HAVE_GPM)@
-  GPM: yes
-@else@
-  GPM: no
-@endif@
+  GPM: @REPORT_HAVE_GPM@
 
-@if(HAVE_XFT)@
-  Xft: yes
-@else@
-  Xft: no
-@endif@
+  Xft: @REPORT_HAVE_XFT@
 
-@if(HAVE_FONTCONFIG)@
-  Fontconfig: yes
-@else@
-  Fontconfig: no
-@endif@
+  Fontconfig: @REPORT_HAVE_FONTCONFIG@
 
-@if(HAVE_XFS)@
-  X FontSet: yes
-@else@
-  X FontSet: no
-@endif@
+  X FontSet: @REPORT_HAVE_XFS@
 
-@if(HAVE_ZLIB)@
-  Zlib: yes
-@else@
-  Zlib: no
-@endif@
+  Zlib: @REPORT_HAVE_ZLIB@
 
-@if(HAVE_BZIP2)@
-  Bzip2: yes
-@else@
-  Bzip2: no
-@endif@
+  Bzip2: @REPORT_HAVE_BZIP2@
 
-@if(HAVE_MODULES)@
-  Dynamic modules: yes
-@else@
-  Dynamic modules: no
-@endif@
+  Dynamic modules: @REPORT_HAVE_MODULES@
 
-@if(HAVE_SSL)@
-  TLS/SSL: yes
-@else@
-  TLS/SSL: no
-@endif@
+  TLS/SSL: @REPORT_HAVE_SSL@
 
-@if(HAVE_GMP)@
-  GMP (bignum): yes
-@else@
-  GMP (bignum): no
-@endif@
+  GMP (bignum): @REPORT_HAVE_GMP@
 
-@if(HAVE_CDE)@
-  CDE drag and drop: yes
-@else@
-  CDE drag and drop: no
-@endif@
+  CDE drag and drop: @REPORT_HAVE_CDE@
 
-@if(HAVE_DRAGNDROP)@
-  Drag and drop: yes
-@else@
-  Drag and drop: no
-@endif@
+  Drag and drop: @REPORT_HAVE_DRAGNDROP@
 
-@if(HAVE_EXTERNAL_WIDGET)@
-  External widget: yes
-@else@
-  External widget: no
-@endif@
+  External widget: @REPORT_HAVE_EXTERNAL_WIDGET@
 
-@if(HAVE_WMCOMMAND)@
-  WM_COMMAND: yes
-@else@
-  WM_COMMAND: no
-@endif@
+  WM_COMMAND: @REPORT_HAVE_WMCOMMAND@
 
-@if(HAVE_CLASH_DETECTION)@
-  File lock clash detection: yes
-@else@
-  File lock clash detection: no
-@endif@
+  File lock clash detection: @REPORT_HAVE_CLASH_DETECTION@
 
-@if(HAVE_SESSION)@
-  Session management: yes
-@else@
-  Session management: no
-@endif@
+  Session management: @REPORT_HAVE_SESSION@
 
   Build options:
   --------------
 
-@if(DEBUG_XEMACS)@
-  Debug build: yes
-@else@
-  Debug build: no
-@endif()
+  Debug build: @REPORT_DEBUG_XEMACS@
 
-@if(ERROR_CHECK_TYPES)@
-  Error checking: yes
-@else@
-  Error checking: no
-@endif@
+  Error checking: @REPORT_ERROR_CHECK_TYPES@
 
-@if(EMACS_ASSERT)@
-  Assertions: yes
-@else@
-  Assertions: no
-@endif@
+  Assertions: @REPORT_EMACS_ASSERT@
 
-@if(MEMORY_USAGE_STATS)@
-  Memory usage stats: yes
-@else@
-  Memory usage stats: no
-@endif@
+  Memory usage stats: @REPORT_MEMORY_USAGE_STATS@
 
-@if(QUICK_BUILD)@
-  Quick build: yes
-@else@
-  Quick build: no
-@endif@
+  Quick build: @REPORT_QUICK_BUILD@
 
-@if(EMACS_DUMP_IN_EXEC)@
-  Dump in executable: yes
-@else@
-  Dump in executable: no
-@endif@
+  Dump in executable: @REPORT_EMACS_DUMP_IN_EXEC@
 
-@if(HAVE_REL_ALLOC)@
-  Relocating allocator: yes
-@else@
-  Relocating allocator: no
-@endif@
+  Relocating allocator: @REPORT_HAVE_REL_ALLOC@
 
   Mail locking:
   --------------
 
-@if(HAVE_MAIL_LOCKF)@
-  lockf: yes
-@else@
-  lockf: no
-@endif@
+  lockf: @REPORT_HAVE_MAIL_LOCKF@
 
-@if(HAVE_MAIL_FLOCK)@
-  flock: yes
-@else@
-  flock: no
-@endif@
+  flock: @REPORT_HAVE_MAIL_FLOCK@
 
-@if(HAVE_MAIL_LOCKFILE)@
-  lock file: yes
-@else@
-  lock file: no
-@endif@
+  lock file: @REPORT_HAVE_MAIL_LOCKFILE@
 
-@if(HAVE_MAIL_LOCKING)@
-  System V locking: yes
-@else@
-  System V locking: no
-@endif@
+  System V locking: @REPORT_HAVE_MAIL_LOCKING@
 
-@if(HAVE_MAIL_MMDF)@
-  MMDF: yes
-@else@
-  MMDF: no
-@endif@
+  MMDF: @REPORT_HAVE_MAIL_MMDF@
 
-@if(HAVE_MAIL_POP)@
-  POP: yes
-@else@
-  POP: no
-@endif@
+  POP: @REPORT_HAVE_MAIL_POP@
 
   Compiler:
   ---------

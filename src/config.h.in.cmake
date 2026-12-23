@@ -219,8 +219,6 @@
 #cmakedefine HAVE_DATABASE 1
 #cmakedefine DB_H_FILE "@DB_H_FILE@"
 #cmakedefine NDBM_H_FILE "@NDBM_H_FILE@"
-#cmakedefine HAVE_LDAP 1
-#cmakedefine HAVE_POSTGRESQL 1
 
 /* XIM */
 #cmakedefine HAVE_XIM 1

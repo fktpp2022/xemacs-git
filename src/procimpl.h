@@ -45,7 +45,7 @@ struct process_methods
 			  Lisp_Object *argv, int nargv,
 			  Lisp_Object program, Lisp_Object cur_dir,
 			  int separate_err);
-  int  (*tooltalk_connection_p) (Lisp_Process *p);
+  int  (*connected_via_filedesc_p) (Lisp_Process *p);
 #ifdef HAVE_SOCKETS
   void (*open_network_stream) (Lisp_Object name, Lisp_Object host,
 			       Lisp_Object service, Lisp_Object protocol,

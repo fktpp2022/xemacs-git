@@ -215,6 +215,8 @@ endif()
 
 include("${CMAKE_SOURCE_DIR}/cmake/XEmacsCPack.cmake")
 
+include("${CMAKE_SOURCE_DIR}/cmake/InstallationReport.cmake")
+
 configure_file(
   "${CMAKE_SOURCE_DIR}/cmake/Installation.txt.in"
   "${CMAKE_BINARY_DIR}/Installation.txt"

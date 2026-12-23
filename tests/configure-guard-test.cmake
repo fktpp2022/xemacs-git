@@ -1,4 +1,5 @@
-# Driver for the configure-widget-dialog-guard CTest:
+# Driver for the configure-widget-dialog-guard CTest (which now probes every
+# unsupported-option guard):
 #   cmake -DSRC=<source dir> -DSCRATCH=<scratch dir> -P configure-guard-test.cmake
 #
 # The default configure runs to completion in the scratch directory and its

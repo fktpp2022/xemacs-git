@@ -79,7 +79,7 @@ static const struct memory_description process_methods_description_1[] = {
   { XD_FUNCTION_POINTER, offsetof (struct process_methods,
                                    create_process) },
   { XD_FUNCTION_POINTER, offsetof (struct process_methods,
-                                   tooltalk_connection_p) },
+                                   connected_via_filedesc_p) },
 #ifdef HAVE_SOCKETS
   { XD_FUNCTION_POINTER, offsetof (struct process_methods,
                                    open_network_stream) },
@@ -328,7 +328,7 @@ set_process_selected_p (Lisp_Process *p, int in_selected, int err_selected)
 int
 connected_via_filedesc_p (Lisp_Process *p)
 {
-  return MAYBE_INT_PROCMETH (tooltalk_connection_p, (p));
+  return MAYBE_INT_PROCMETH (connected_via_filedesc_p, (p));
 }
 
 #ifdef HAVE_SOCKETS

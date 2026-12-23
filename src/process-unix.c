@@ -1342,10 +1342,10 @@ unix_create_process (Lisp_Process *p,
   }
 }
 
-/* Return nonzero if this process is a ToolTalk connection. */
+/* Return nonzero if this process is connected via a raw file descriptor. */
 
 static int
-unix_tooltalk_connection_p (Lisp_Process *p)
+unix_connected_via_filedesc_p (Lisp_Process *p)
 {
   return UNIX_DATA (p)->connected_via_filedesc_p;
 }
@@ -2308,7 +2308,7 @@ vars_of_process_unix (void)
 
   PROCESS_HAS_METHOD (unix, init_process_io_handles);
   PROCESS_HAS_METHOD (unix, create_process);
-  PROCESS_HAS_METHOD (unix, tooltalk_connection_p);
+  PROCESS_HAS_METHOD (unix, connected_via_filedesc_p);
   PROCESS_HAS_METHOD (unix, set_window_size);
 
 #ifdef HAVE_WAITPID
