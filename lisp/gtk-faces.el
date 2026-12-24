@@ -240,35 +240,54 @@
     size))
 
 
-(defun gtk-frob-font-weight (font which)
+;;; The frobbers work on Pango font descriptions, not XLFD fields: they
+;;; spell the family, weight, slant and size the way Pango writes them
+;;; (see `gtk-font-create-name' in font.el).  These Lisp definitions
+;;; intentionally override the C primitives of the same name in
+;;; src/fontcolor-gtk.c: those set a fixed weight or slant on the parsed
+;;; description and always return a string, so they never move on to the
+;;; next candidate when the first one is rejected.
+(defun gtk-frob-font-weight (font which &optional device)
+  "Return FONT, a Pango font description, with the weight word WHICH.
+WHICH is one of the weight words of `gtk-font-weight-mappings', for
+example \"Bold\" or \"SemiBold\".  The family, the slant and the size
+are kept."
+  (require 'font)
   (if (font-instance-p font) (setq font (font-instance-name font)))
-  (cond ((null font) nil)
-	((or (string-match gtk-font-regexp font)
-	     (string-match gtk-font-regexp-head font)
-	     (string-match gtk-font-regexp-weight font))
-	 (concat (substring font 0 (match-beginning 1)) which
-		 (substring font (match-end 1))))
-	(t nil)))
+  (if (null font)
+      nil
+    (let ((object (gtk-font-create-object font)))
+      (set-font-weight object
+		       (cdr-safe (assoc (downcase which)
+					gtk-font-parse-weight-mappings)))
+      (set-font-bold-p object (eq (font-weight object) :bold))
+      (gtk-font-create-name object device))))
 
-(defun gtk-frob-font-slant (font which)
+(defun gtk-frob-font-slant (font which &optional device)
+  "Return FONT, a Pango font description, with the slant word WHICH.
+WHICH is a Pango style word: \"Italic\" or \"Oblique\", or \"Upright\"
+for a description that spells no slant at all."
+  (require 'font)
   (if (font-instance-p font) (setq font (font-instance-name font)))
-  (cond ((null font) nil)
-	((or (string-match gtk-font-regexp font)
-	     (string-match gtk-font-regexp-head font))
-	 (concat (substring font 0 (match-beginning 2)) which
-		 (substring font (match-end 2))))
-	((string-match gtk-font-regexp-slant font)
-	 (concat (substring font 0 (match-beginning 1)) which
-		 (substring font (match-end 1))))
-	(t nil)))
+  (if (null font)
+      nil
+    (let ((word (downcase which))
+	  (object (gtk-font-create-object font)))
+      (set-font-italic-p object (string= word "italic"))
+      (set-font-oblique-p object (string= word "oblique"))
+      (gtk-font-create-name object device))))
 
-;;; (defun gtk-make-font-bold (font &optional device)
-;;;   (or (try-font-name (gtk-frob-font-weight font "bold") device)
-;;;       (try-font-name (gtk-frob-font-weight font "black") device)
-;;;       (try-font-name (gtk-frob-font-weight font "demibold") device)))
+(defun gtk-make-font-bold (font &optional device)
+  "Given a Pango font description, attempt to make a `bold' font.
+If it fails, return nil."
+  (or (try-font-name (gtk-frob-font-weight font "Bold" device) device)
+      (try-font-name (gtk-frob-font-weight font "UltraBold" device) device)
+      (try-font-name (gtk-frob-font-weight font "SemiBold" device) device)))
 
-;;; (defun gtk-make-font-unbold (font &optional device)
-;;;   (try-font-name (gtk-frob-font-weight font "medium") device))
+(defun gtk-make-font-unbold (font &optional device)
+  "Given a Pango font description, attempt to make a non-bold font.
+If it fails, return nil."
+  (try-font-name (gtk-frob-font-weight font "Medium" device) device))
 
 (defcustom try-oblique-before-italic-fonts t
   "*If nil, italic fonts are searched before oblique fonts.
@@ -280,42 +299,25 @@ applicable to adobe-courier fonts"
 (define-obsolete-variable-alias '*try-oblique-before-italic-fonts*
   'try-oblique-before-italic-fonts)
 
-;;; (defun gtk-make-font-italic (font &optional device)
-;;;   (if try-oblique-before-italic-fonts
-;;;       (or (try-font-name (gtk-frob-font-slant font "o") device)
-;;; 	  (try-font-name (gtk-frob-font-slant font "i") device))
-;;;     (or (try-font-name (gtk-frob-font-slant font "i") device)
-;;; 	(try-font-name (gtk-frob-font-slant font "o") device))))
+(defun gtk-make-font-italic (font &optional device)
+  "Given a Pango font description, attempt to make an `italic' font.
+If it fails, return nil."
+  (if try-oblique-before-italic-fonts
+      (or (try-font-name (gtk-frob-font-slant font "Oblique" device) device)
+	  (try-font-name (gtk-frob-font-slant font "Italic" device) device))
+    (or (try-font-name (gtk-frob-font-slant font "Italic" device) device)
+	(try-font-name (gtk-frob-font-slant font "Oblique" device) device))))
 
-;;; (defun gtk-make-font-unitalic (font &optional device)
-;;;   (try-font-name (gtk-frob-font-slant font "r") device))
+(defun gtk-make-font-unitalic (font &optional device)
+  "Given a Pango font description, attempt to make a non-italic font.
+If it fails, return nil."
+  (try-font-name (gtk-frob-font-slant font "Upright" device) device))
 
-;;; (defun gtk-make-font-bold-italic (font &optional device)
-;;;   (if try-oblique-before-italic-fonts
-;;;       (or (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "bold") "o") device)
-;;; 	  (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "bold") "i") device)
-;;; 	  (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "black") "o") device)
-;;; 	  (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "black") "i") device)
-;;; 	  (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "demibold") "o") device)
-;;; 	  (try-font-name
-;;; 	   (gtk-frob-font-slant (gtk-frob-font-weight font "demibold") "i") device))
-;;;     (or (try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "bold") "i") device)
-;;; 	(try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "bold") "o") device)
-;;; 	(try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "black") "i") device)
-;;; 	(try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "black") "o") device)
-;;; 	(try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "demibold") "i") device)
-;;; 	(try-font-name
-;;; 	 (gtk-frob-font-slant (gtk-frob-font-weight font "demibold") "o") device))))
+(defun gtk-make-font-bold-italic (font &optional device)
+  "Given a Pango font description, attempt to make a `bold-italic' font.
+If it fails, return nil."
+  (let ((bold (gtk-make-font-bold font device)))
+    (and bold (gtk-make-font-italic bold device))))
 
 (defun gtk-choose-font ()
   (interactive)
