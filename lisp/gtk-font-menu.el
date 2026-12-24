@@ -24,27 +24,19 @@
 
 ;; You should have received a copy of the GNU General Public License
 ;; along with XEmacs.  If not, see <http://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; The GTK font menu is the counterpart of the Xft menu in x-font-menu.el:
+;; it lists the fonts the GTK backend actually has, as Pango descriptions.
+;; The query is `font-list', which for a GTK device returns genuine Pango
+;; descriptions, and the parser is `gtk-font-create-object' (see font.el),
+;; so no XLFD wildcard or XLFD regexp appears on this path.
+
 ;;; Code:
 
-;; #### - The comment that this file was GTK-ized by Wm Perry is a lie;
-;; nothing was done except to rename everything that was x- to gtk-.
-;; This is harmless, but we should reintegrate so that GTK can take
-;; advantage of fontconfig, too, I think.
-
-;; #### - implement these...
-;;
-;;; (defvar font-menu-ignore-proportional-fonts nil
-;;;   "*If non-nil, then the font menu will only show fixed-width fonts.")
-
 (require 'font-menu)
-
-(globally-declare-boundp
- '(gtk-font-regexp
-   gtk-font-regexp-foundry-and-family
-   gtk-font-regexp-spacing))
-
-(defvar gtk-font-menu-registry-encoding nil
-  "Registry and encoding to use with font menu fonts.")
+(require 'font)
 
 (defvar gtk-fonts-menu-junk-families
   (mapconcat
@@ -59,24 +51,16 @@
    "\\|")
   "A regexp matching font families which are uninteresting (e.g. cursor fonts).")
 
-(defun hack-font-truename (fn)
-  ;; #### This is duplicated from x-font-menu.el.
-  "Filter the output of `font-instance-truename' to deal with font sets."
-  (let ((font-instance-truename (font-instance-truename fn)))
-    (if (find ?, font-instance-truename)
-        (let ((fpnt (nth 8 (split-string-by-char (font-instance-name fn) ?-)))
-              (flist (split-string-by-char font-instance-truename ?,))
-              ret)
-          (while flist
-            (if (equal fpnt (nth 8 (split-string (car flist) "-")))
-                (progn (setq ret (car flist)) (setq flist nil))
-              (setq flist (cdr flist))))
-          ret)
-      font-instance-truename)))
+(defconst gtk-font-menu-sizes
+  '(6 8 10 11 12 13 14 15 16 17 18 20 22 24 30 36)
+  "Common font sizes, in points, offered by the GTK font menu.
+GTK fonts are scalable, so the size submenu offers this fixed range rather
+than the sizes a face happens to report.")
 
-(defvar gtk-font-regexp-ascii nil
-  "This is used to filter out font families that can't display ASCII text.
-It must be set at run-time.")
+(defun gtk-font-menu-weight-word (weight)
+  "Return the Pango word for the font weight keyword WEIGHT.
+A descriptor with no explicit weight is the normal weight."
+  (or (cdr (assq weight gtk-font-weight-mappings)) "Normal"))
 
 ;;;###autoload
 (defun gtk-reset-device-font-menus (device &optional debug)
@@ -84,75 +68,32 @@ It must be set at run-time.")
 This is run the first time that a font-menu is needed for each device.
 If you don't like the lazy invocation of this function, you can add it to
 `create-device-hook' and that will make the font menus respond more quickly
-when they are selected for the first time.  If you add fonts to your system, 
+when they are selected for the first time.  If you add fonts to your system,
 or if you change your font path, you can call this to re-initialize the menus."
-  ;; by Stig@hackvan.com
-  ;; #### - this should implement a `menus-only' option, which would
-  ;; recalculate the menus from the cache w/o having to do font-list again.
-  (unless gtk-font-regexp-ascii
-    (setq gtk-font-regexp-ascii (if-fboundp 'charset-registries
-                                    (aref (charset-registries 'ascii) 0)
-                                  "iso8859-1")))
-  (setq gtk-font-menu-registry-encoding "*-*")
   (let ((case-fold-search t)
-	family size weight entry monospaced-p
-	dev-cache cache families sizes weights)
+        family weight entry
+        dev-cache cache families weights)
     (dolist (name (cond ((null debug)	; debugging kludge
-			 (font-list "*-*-*-*-*-*-*-*-*-*-*-*-*-*" device))
+			 (font-list "*" device))
 			((stringp debug) (split-string debug "\n"))
 			(t debug)))
-      (when (and (string-match gtk-font-regexp-ascii name)
-		 (string-match gtk-font-regexp name))
-	(setq weight (capitalize (match-string 1 name))
-	      size   (string-to-int (match-string 6 name)))
-	(or (string-match gtk-font-regexp-foundry-and-family name)
-	    (error "internal error"))
-	(setq family (capitalize (match-string 1 name)))
-	(or (string-match gtk-font-regexp-spacing name)
-	    (error "internal error"))
-	(setq monospaced-p (equal "m" (match-string 1 name)))
-	(unless (string-match gtk-fonts-menu-junk-families family)
-	  (setq entry (or (assoc family cache)
-                          (car (push `(,family nil nil t) cache))))
-	  (or (member family families) (push family families))
-	  (or (member weight weights)  (push weight weights))
-	  (or (member size   sizes)    (push size   sizes))
-	  (or (member weight (elt entry 1)) (push weight (elt entry 1)))
-	  (or (member size (elt entry 2)) (push size (elt entry 2)))
-	  (setf (elt entry 3) (and (elt entry 3) monospaced-p)))))
-    ;;
-    ;; Hack scalable fonts.
-    ;; Some fonts come only in scalable versions (the only size is 0)
-    ;; and some fonts come in both scalable and non-scalable versions
-    ;; (one size is 0).  If there are any scalable fonts at all, make
-    ;; sure that the union of all point sizes contains at least some
-    ;; common sizes - it's possible that some sensible sizes might end
-    ;; up not getting mentioned explicitly.
-    ;;
-    (if (member 0 sizes)
-	(let ((common '(60 80 100 120 140 160 180 240)))
-	  (while common
-	    (or;;(member (car common) sizes)   ; not enough slack
-	     (let ((rest sizes)
-		   (done nil))
-	       (while (and (not done) rest)
-		 (if (and (> (car common) (- (car rest) 5))
-			  (< (car common) (+ (car rest) 5)))
-		     (setq done t))
-		 (setq rest (cdr rest)))
-	       done)
-	     (setq sizes (cons (car common) sizes)))
-	    (setq common (cdr common)))
-	  (setq sizes (delete* 0 sizes))))
-    
+      (let* ((font (gtk-font-create-object name))
+             (fam (car (font-family font))))
+        (setq family fam
+              weight (gtk-font-menu-weight-word (font-weight font)))
+        (unless (or (null family)
+                    (string-match gtk-fonts-menu-junk-families family))
+          (setq entry (or (assoc family cache)
+                          (car (push (list family nil gtk-font-menu-sizes)
+                                     cache))))
+          (or (member family families) (push family families))
+          (or (member weight weights) (push weight weights))
+          (or (member weight (elt entry 1)) (push weight (elt entry 1))))))
     (setq families (sort families 'string-lessp)
-	  weights  (sort weights 'string-lessp)
-	  sizes    (sort sizes '<))
-    
+          weights  (sort weights 'string-lessp)
+          cache    (sort cache (lambda (a b) (string-lessp (car a) (car b)))))
     (dolist (entry cache)
-      (setf (elt entry 1) (sort (elt entry 1) 'string-lessp))
-      (setf (elt entry 2) (sort (elt entry 2) '<)))
-
+      (setf (elt entry 1) (sort (elt entry 1) 'string-lessp)))
     (setq dev-cache (assq device device-fonts-cache))
     (or dev-cache
 	(setq dev-cache (car (push (list device) device-fonts-cache))))
@@ -166,12 +107,10 @@ or if you change your font path, you can call this to re-initialize the menus."
 			:style 'radio :active nil :selected nil))
 	      families)
       (mapcar (lambda (x)
-		(vector (if (/= 0 (% x 10))
-			    (number-to-string (/ x 10.0))
-			  (number-to-string (/ x 10)))
+		(vector (number-to-string x)
 			(list 'font-menu-set-font nil nil x)
 			:style 'radio :active nil :selected nil))
-	      sizes)
+	      gtk-font-menu-sizes)
       (mapcar (lambda (x)
 		(vector x
 			(list 'font-menu-set-font nil x nil)
@@ -179,72 +118,49 @@ or if you change your font path, you can call this to re-initialize the menus."
 	      weights)))
     (cdr dev-cache)))
 
-;; Extract font information from a face.  We examine both the
-;; user-specified font name and the canonical (`true') font name.
-;; These can appear to have totally different properties.
-;; For examples, see the prolog above.
-
-;; We use the user-specified one if possible, else use the truename.
-;; If the user didn't specify one (with "-dt-*-*", for example)
-;; get the truename and use the possibly suboptimal data from that.
+;; Extract font information from a face.  We examine the font instance name,
+;; which on a GTK device is a Pango description.
 ;;;###autoload
 (defun* gtk-font-menu-font-data (face dcache)
-  (defvar gtk-font-regexp)
-  (defvar gtk-font-regexp-foundry-and-family)
-  (let* ((case-fold-search t)
-	 (domain (if font-menu-this-frame-only-p
-				  (selected-frame)
-				(selected-device)))
+  (let* ((domain (if font-menu-this-frame-only-p
+		     (selected-frame)
+		   (selected-device)))
 	 (name (font-instance-name (face-font-instance face domain)))
-	 (truename (font-instance-truename
-		    (face-font-instance face domain 'ascii)))
-	 family size weight entry slant)
-    (when (string-match gtk-font-regexp-foundry-and-family name)
-      (setq family (capitalize (match-string 1 name)))
-      (setq entry (assoc family (aref dcache 0))))
-    (when (and (null entry)
-	       (string-match gtk-font-regexp-foundry-and-family truename))
-      (setq family (capitalize (match-string 1 truename)))
-      (setq entry  (assoc family (aref dcache 0))))
-    (when (null entry)
-      (return-from gtk-font-menu-font-data (make-vector 5 nil)))
-    
-    (when (string-match gtk-font-regexp name)
-      (setq weight (capitalize    (match-string 1 name)))
-      (setq size   (string-to-int (match-string 6 name))))
-      
-    (when (string-match gtk-font-regexp truename)
-      (when (not (member weight (elt entry 1)))
-	(setq weight (capitalize (match-string 1 truename))))
-      (when (not (member size   (elt entry 2)))
-	(setq size (string-to-int (match-string 6 truename))))
-      (setq slant (capitalize (match-string 2 truename))))
-      
-    (vector entry family size weight slant)))
+	 (font (gtk-font-create-object name))
+	 (family (car (font-family font))))
+    (if (null family)
+	(make-vector 5 nil)
+      (let* ((entry (assoc family (aref dcache 0)))
+	     (size (font-size font)))
+	(if (null entry)
+	    (make-vector 5 nil)
+	  (vector entry
+		  family
+		  (if size
+		      (truncate (font-spatial-to-canonical size domain))
+		    0)
+		  (gtk-font-menu-weight-word (font-weight font))
+		  (cond ((font-italic-p font) "Italic")
+			((font-oblique-p font) "Oblique"))))))))
 
 (defun gtk-font-menu-load-font (family weight size slant resolution)
-  "Try to load a font with the requested properties.
-The weight, slant and resolution are only hints."
-  (when (integerp size) (setq size (int-to-string size)))
-  (let (font)
-    (catch 'got-font
-      (dolist (weight (list weight "*"))
-	(dolist (slant
-		 (cond ((equalp slant "O") '("O" "I" "*"))
-		       ((equalp slant "I") '("I" "O" "*"))
-		       ((equalp slant "*") '("*"))
-		       (t (list slant "*"))))
-	  (dolist (resolution
-		   (if (equal resolution "*-*")
-		       (list resolution)
-		     (list resolution "*-*")))
-	    (when (setq font
-			(make-font-instance
-			 (concat  "-*-" family "-" weight "-" slant "-*-*-*-"
-				  size "-" resolution "-*-*-"
-				  gtk-font-menu-registry-encoding)
-			 nil t))
-	      (throw 'got-font font))))))))
+  "Try to load a Pango font with the requested properties.
+FAMILY is a family name, WEIGHT a Pango weight word, SIZE a point size and
+SLANT one of \"Italic\" or \"Oblique\".  The weight, slant and resolution
+are only hints."
+  (let* ((weight-keyword (and weight
+			      (cdr (assoc (downcase weight)
+					  gtk-font-parse-weight-mappings))))
+	 (font (make-font :family family
+			  :weight (and (not (eq weight-keyword :normal))
+				       weight-keyword)
+			  :size (and size (int-to-string size)))))
+    (when (equal slant "Italic")
+      (set-font-italic-p font t))
+    (when (equal slant "Oblique")
+      (set-font-oblique-p font t))
+    (make-font-instance (gtk-font-create-name font (selected-device))
+			(selected-device) t)))
 
 (provide 'gtk-font-menu)
 

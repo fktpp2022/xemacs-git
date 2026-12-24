@@ -359,40 +359,48 @@ gtk_font_instance_properties (struct Lisp_Font_Instance *UNUSED (f))
   return result;
 }
 
-/* Return a list of font instance strings for a given face.
-
-   The only documentation I could find of these strings is in the GNU
-   Emacs manual. */
-static Lisp_Object
-gtk_font_describe_face(const char *name, PangoFontFace *face)
+/* Snap WEIGHT to the nearest Pango weight that
+   pango_font_description_to_string() can spell with a word.  A face's
+   weight may be a fontconfig value Pango cannot name, which would
+   otherwise be printed as the unparseable "weight=NNN". */
+static PangoWeight
+gtk_named_weight (PangoWeight weight)
 {
-  Lisp_Object result = Qnil;
-  DECLARE_EISTRING (full_name);
-  int *sizes, n_sizes, ii;
-  Ibyte *face_name;
-  Bytecount face_name_len;
+  static const PangoWeight named[] = {
+    PANGO_WEIGHT_THIN, PANGO_WEIGHT_ULTRALIGHT, PANGO_WEIGHT_LIGHT,
+    PANGO_WEIGHT_SEMILIGHT, PANGO_WEIGHT_BOOK, PANGO_WEIGHT_NORMAL,
+    PANGO_WEIGHT_MEDIUM, PANGO_WEIGHT_SEMIBOLD, PANGO_WEIGHT_BOLD,
+    PANGO_WEIGHT_ULTRABOLD, PANGO_WEIGHT_HEAVY, PANGO_WEIGHT_ULTRAHEAVY
+  };
+  unsigned int i, best = 0;
+  int best_delta = INT_MAX;
 
-  eicpy_ext (full_name, name, Qutf_8);
-  eicat_ascii (full_name, " ");
-  TO_INTERNAL_FORMAT (C_STRING, pango_font_face_get_face_name (face),
-                      ALLOCA, (face_name, face_name_len),
-                      Qutf_8);
-  eicat_raw (full_name, face_name, face_name_len);
-
-  pango_font_face_list_sizes (face, &sizes, &n_sizes);
-
-  if (sizes == 0)
+  for (i = 0; i < countof (named); i++)
     {
-      return list1 (eimake_string (full_name));
+      int delta = weight > named[i] ? weight - named[i] : named[i] - weight;
+      if (delta < best_delta)
+        {
+          best_delta = delta;
+          best = i;
+        }
     }
+  return named[best];
+}
 
-  for (ii = n_sizes - 1; ii >= 0; ii--)
-    {
-      result = Fcons (emacs_sprintf_string ("%s-%d", eidata (full_name), ii),
-                      result);
-    }
+/* Return the genuine Pango description of FACE as a Lisp string. */
+static Lisp_Object
+gtk_font_describe_face (PangoFontFace *face)
+{
+  PangoFontDescription *desc = pango_font_face_describe (face);
+  char *str;
+  Lisp_Object result;
 
-  g_free (sizes);
+  pango_font_description_set_weight
+    (desc, gtk_named_weight (pango_font_description_get_weight (desc)));
+  str = pango_font_description_to_string (desc);
+  result = build_cistring (str);
+  g_free (str);
+  pango_font_description_free (desc);
   return result;
 }
 
@@ -427,13 +435,9 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
 
       pango_font_family_list_faces (families[i], &faces, &n_faces);
       for (j = n_faces - 1 ; j >= 0; j--)
-	{
-	  Lisp_Object args[] = { Qnil, result };
-	  args[0]
-            = gtk_font_describe_face (pango_font_family_get_name (families[i]),
-                                      faces[j]),
-	  result = Fappend (countof (args), args);
-	}
+        {
+          result = Fcons (gtk_font_describe_face (faces[j]), result);
+        }
       g_free (faces);
     }
   g_free (families);

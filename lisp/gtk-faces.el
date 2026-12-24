@@ -319,7 +319,7 @@ applicable to adobe-courier fonts"
 
 (defun gtk-choose-font ()
   (interactive)
-  (require 'x-font-menu)
+  (require 'gtk-font-menu)
   (require 'font)
   (let ((locale (if font-menu-this-frame-only-p
 		    (selected-frame)
