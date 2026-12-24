@@ -107,7 +107,7 @@
 ;; #### These aren't window system mappings
 (defconst font-window-system-mappings
   '((x         . (x-font-create-name x-font-create-object))
-    (gtk       . (x-font-create-name x-font-create-object))
+    (gtk       . (gtk-font-create-name gtk-font-create-object))
     (mswindows . (mswindows-font-create-name mswindows-font-create-object))
     (msprinter . (mswindows-font-create-name mswindows-font-create-object))
     ;; #### what is this bogosity?
@@ -1056,6 +1056,104 @@ for use in the 'weight' field of an mswindows font string.")
 	(if done font-name)))))
 
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;; The window-system dependent code (GTK-style)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defconst gtk-font-weight-mappings
+  '((:extra-light . "ExtraLight")
+    (:light       . "Light")
+    (:demi-light  . "SemiLight")
+    (:demi        . "SemiBold")
+    (:book        . "Book")
+    (:medium      . "Medium")
+    (:normal      . "Normal")
+    (:demi-bold   . "SemiBold")
+    (:bold        . "Bold")
+    (:extra-bold  . "UltraBold"))
+  "An assoc list mapping keywords to the Pango weight words of a font
+description.")
+
+(defconst gtk-font-parse-weight-mappings
+  '(("extralight" . :extra-light)
+    ("light"      . :light)
+    ("semilight"  . :demi-light)
+    ("book"       . :book)
+    ("medium"     . :medium)
+    ("normal"     . :normal)
+    ("semibold"   . :demi-bold)
+    ("bold"       . :bold)
+    ("ultrabold"  . :extra-bold))
+  "An assoc list mapping the lowercased Pango weight words of a font
+description to keywords.")
+
+(defun gtk-font-create-name (fontobj &optional device)
+  "Return a Pango font description constructed from FONTOBJ, for GTK devices.
+
+The description spells the family, the weight and the slant of the font
+and its size in points, the way Pango writes them.  A descriptor with
+nothing but a family produces that family alone."
+  (or device (setq device (selected-device)))
+  (let* ((default (font-default-object-for-device device))
+	 (family (or (font-family fontobj)
+		     (font-family default)))
+	 (weight (font-weight fontobj))
+	 (size (or (font-size fontobj)
+		   (font-size default)))
+	 (word nil)
+	 (slant nil))
+    (if (stringp family)
+	(setq family (list family)))
+    (setq family (car family)
+	  weight (font-higher-weight weight
+				     (and (font-bold-p fontobj) :bold)))
+    (if (stringp size)
+	(setq size (truncate (font-spatial-to-canonical size device))))
+    (if weight
+	(setq word (cdr-safe (assq weight gtk-font-weight-mappings))))
+    (cond ((font-italic-p fontobj)
+	   (setq slant "Italic"))
+	  ((font-oblique-p fontobj)
+	   (setq slant "Oblique")))
+    (and family
+	 (concat family
+		 (if word (concat " " word) "")
+		 (if slant (concat " " slant) "")
+		 (if size (concat " " (int-to-string size)) "")))))
+
+(defun gtk-font-create-object (fontname &optional device)
+  "Return a font descriptor for the Pango description FONTNAME, for GTK devices.
+
+The description is split into the family, the weight, the slant and the
+size; what it does not mention is left unset."
+  (let ((family nil)
+	(weight nil)
+	(slant nil)
+	(size nil))
+    (dolist (token (split-string fontname))
+      (let ((word (downcase token)))
+	(cond ((string-match "\\`[0-9]+\\(?:\\.[0-9]+\\)?\\(pt\\)?\\'" token)
+	       (setq size (format "%spt"
+				   (substring token 0 (match-beginning 1)))))
+	      ((string= word "italic")
+	       (setq slant :italic))
+	      ((string= word "oblique")
+	       (setq slant :oblique))
+	      ((assoc word gtk-font-parse-weight-mappings)
+	       (setq weight (cdr (assoc word gtk-font-parse-weight-mappings))))
+	      (t
+	       (setq family (if family (concat family " " token) token))))))
+    (let ((retval (make-font :family family
+			      :weight weight
+			      :size size)))
+      (when (eq slant :italic)
+	(set-font-italic-p retval t))
+      (when (eq slant :oblique)
+	(set-font-oblique-p retval t))
+      (when (eq weight :bold)
+	(set-font-bold-p retval t))
+      retval)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;; Now overwrite the original copy of set-face-font with our own copy that
 ;;; can deal with either syntax.
