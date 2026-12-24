@@ -246,6 +246,68 @@ set(SYSV_SYSTEM_DIR 1)
 set(NLIST_STRUCT 1)
 set(SIGNALS_VIA_CHARACTERS 1)
 
+# --- GTK ---
+# gtk+-3.0 via pkg-config pulls in Pango and cairo; pangoxft is probed
+# separately because device-gtk.c/fontcolor-gtk.c call its symbols
+# (pango_xft_get_font_map, pango_fc_font_description_from_pattern) without
+# their own guards.
+if(XEMACS_WITH_GTK)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GTK3 gtk+-3.0)
+  if(GTK3_FOUND)
+    set(HAVE_GTK 1)
+    set(HAVE_GTK3 1)
+    set(GTK3_LIBRARIES ${GTK3_LINK_LIBRARIES})
+    set(GTK_VERSION ${GTK3_VERSION})
+
+    pkg_check_modules(PANGO pango)
+    if(PANGO_FOUND)
+      set(HAVE_PANGO 1)
+    endif()
+
+    pkg_check_modules(CAIRO cairo)
+    if(CAIRO_FOUND)
+      set(HAVE_CAIRO 1)
+    endif()
+
+    pkg_check_modules(PANGOXFT pangoxft)
+    if(PANGOXFT_FOUND)
+      set(HAVE_PANGOXFT 1)
+      set(PANGOXFT_LIBRARIES ${PANGOXFT_LINK_LIBRARIES})
+    endif()
+
+    message(STATUS "GTK found: ${GTK_VERSION}")
+
+    # X11 coexistence mirrors the deleted autoconf --with-gtk path: the X11
+    # console is forced off with a status message, but the X11 link libraries
+    # stay available because the GTK event code still calls Xlib directly.
+    if(XEMACS_WITH_X11)
+      message(STATUS "Configuring GTK, forcing XEMACS_WITH_X11 to OFF")
+      set(XEMACS_WITH_X11 OFF)
+    endif()
+    find_package(X11)
+    if(X11_FOUND)
+      message(STATUS "GTK: X11 libraries for GTK event code: ${X11_LIBRARIES}")
+    else()
+      message(STATUS "GTK: X11 libraries not found (GTK event code links without them)")
+    endif()
+
+    # Widget types default to gtk when GTK is enabled, unless explicitly
+    # "no" (mirrors the old autoconf --with-gtk coercion).  A normal set()
+    # shadows the cache entry for this run only, so turning GTK back off
+    # restores the user's cached type.
+    foreach(var XEMACS_WITH_MENUBARS_TYPE XEMACS_WITH_SCROLLBARS_TYPE
+               XEMACS_WITH_DIALOGS_TYPE XEMACS_WITH_WIDGETS_TYPE)
+      if(NOT "${${var}}" STREQUAL "no")
+        set(${var} "gtk")
+      endif()
+    endforeach()
+  else()
+    message(FATAL_ERROR
+      "XEMACS_WITH_GTK is ON, but gtk+-3.0 was not found via pkg-config")
+  endif()
+endif()
+
 # --- X11 ---
 if(XEMACS_WITH_X11)
   find_package(X11)
@@ -615,14 +677,7 @@ if(XEMACS_WITH_DATABASE)
   endif()
 endif()
 
-# --- GTK / MS Windows ---
-# Neither is honored by the CMake build: nothing produces HAVE_GTK or
-# HAVE_MS_WINDOWS, so a bare summary line would lie.
-if(XEMACS_WITH_GTK)
-  message(FATAL_ERROR
-    "XEMACS_WITH_GTK is ON, but GTK is not supported by the "
-    "CMake build; see INSTALL for details.")
-endif()
+# --- MS Windows ---
 if(XEMACS_WITH_MSW)
   message(FATAL_ERROR
     "XEMACS_WITH_MSW is ON, but the MS Windows GUI is not supported "

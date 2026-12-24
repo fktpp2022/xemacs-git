@@ -66,12 +66,16 @@ Common options (full list in `cmake/XEmacsOptions.cmake`):
 
 Multilingual (Mule) support is always enabled and is not a build option.
 
-Native dialogs, native widgets, GTK, the MS Windows GUI, LDAP, and PostgreSQL
+Native dialogs, native widgets, the MS Windows GUI, LDAP, and PostgreSQL
 are not supported by the CMake build: `-DXEMACS_WITH_DIALOGS=ON`,
-`-DXEMACS_WITH_WIDGETS=ON`, `-DXEMACS_WITH_GTK=ON`, `-DXEMACS_WITH_MSW=ON`,
+`-DXEMACS_WITH_WIDGETS=ON`, `-DXEMACS_WITH_MSW=ON`,
 `-DXEMACS_WITH_LDAP=ON`, or `-DXEMACS_WITH_POSTGRESQL=ON` each fail at
 configure time. `XEMACS_WITH_DUMP_IN_EXEC` is likewise not supported on
 any host.
+
+GTK support is now available via `-DXEMACS_WITH_GTK=ON`. It requires
+`gtk+-3.0` (and Pango, cairo) to be discoverable via pkg-config. When
+GTK is enabled, the X11 console is automatically disabled.
 
 `XEMACS_WITH_DEBUG=ON` (default) compiles the debug-log code in but keeps it
 silent until the environment variable `XEMACS_DEBUG_LOGS` or the Lisp

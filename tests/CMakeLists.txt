@@ -135,6 +135,29 @@ set_tests_properties(config-options-truthful PROPERTIES
     FIXTURES_REQUIRED xemacs_build
   )
 
+# #266 build gate: the binary must report the GTK font backend exactly as
+# this configure said it was built.  The three probes (featurep 'gtk, the
+# gtk-make-font-bold frobber, the gtk-fallback-font-name variable) only ever
+# link in a HAVE_GTK build, so on a GTK build the answer is "available" and
+# on a default build it is "unavailable" — the expected string is computed
+# from HAVE_GTK, the feature-echo shape used by config-options-truthful.
+if(HAVE_GTK)
+  set(EXPECTED_GTK_FONTS "GTK font backend: available")
+else()
+  set(EXPECTED_GTK_FONTS "GTK font backend: unavailable")
+endif()
+add_test(
+  NAME gtk-font-backend-gate
+  COMMAND "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
+    -batch -eval "(princ (format \"GTK font backend: %s\\n\" (if (and (featurep 'gtk) (fboundp 'gtk-make-font-bold) (boundp 'gtk-fallback-font-name)) \"available\" \"unavailable\")))"
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+set_tests_properties(gtk-font-backend-gate PROPERTIES
+  TIMEOUT 120
+  PASS_REGULAR_EXPRESSION "${EXPECTED_GTK_FONTS}"
+  FIXTURES_REQUIRED xemacs_build
+)
+
 # One supported build path: no tracked autotools artifacts or VCS-era
 # leftovers may drift back in (#227).  Fixture-free: the driver inspects
 # `git ls-files` from the source directory and names every offending path.
@@ -149,7 +172,8 @@ set_tests_properties(no-autotools-footprint PROPERTIES
   PASS_REGULAR_EXPRESSION "TOTAL: 2 checks, 0 failures")
 
 # The name is historical: this now probes every unsupported-option guard
-# (widgets, dialogs, GTK, MSW, LDAP, PostgreSQL, DUMP_IN_EXEC).
+# (widgets, dialogs, MSW, LDAP, PostgreSQL, DUMP_IN_EXEC) and, since #266,
+# the flipped GTK probe (configure must succeed with GTK on).
 add_test(
   NAME configure-widget-dialog-guard
   COMMAND "${CMAKE_COMMAND}"
