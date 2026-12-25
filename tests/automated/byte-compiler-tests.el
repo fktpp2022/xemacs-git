@@ -233,4 +233,26 @@
        (equal x y)
      (setq y '(1 . 3)))))
 
+;; A warning logged in interactive mode must not signal.  byte-compile-log-1
+;; fills its log entry with `fill-paragraph', which calls
+;; `forward-paragraph' and errors when `constrain-to-field' is unbound
+;; (xemacs-base not installed); this aborted `elpa-install' from a startup
+;; init file before the package could be published.
+(let* ((dir (make-temp-file "xemacs-bytecomp-warn-" t))
+       (file (expand-file-name "warn.el" dir))
+       (elc (expand-file-name "warn.elc" dir)))
+  (unwind-protect
+      (progn
+        (with-temp-file file
+          (insert ";;; warn.el --- test\n"
+                  "(defun xemacs-bytecomp-warn-test ()\n"
+                  "  (no-such-function))\n"
+                  "(provide 'warn)\n"))
+        (Assert (let ((noninteractive nil))
+                  (byte-compile-file file)))
+        (Assert (file-exists-p elc)))
+    (when (file-exists-p elc) (delete-file elc))
+    (when (file-exists-p file) (delete-file file))
+    (delete-directory dir)))
+
 ;; byte-compiler-tests.el ends here

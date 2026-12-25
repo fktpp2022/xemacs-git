@@ -1375,7 +1375,11 @@ otherwise pop it")
 	(when (and fill (not (find ?\n string)))
 	  (let ((fill-prefix "     ")
 		(fill-column 78))
-	    (fill-paragraph nil)))))
+	    ;; A warning must never become an error: `fill-paragraph' calls
+	    ;; `forward-paragraph', which errors when `constrain-to-field' is
+	    ;; unbound (xemacs-base not installed).  This aborted interactive
+	    ;; package installs that byte-compiled a file with a warning.
+	    (ignore-errors (fill-paragraph nil))))))
     (setq byte-compile-current-file nil)
     (setq byte-compile-last-warned-form this-form)))
 
