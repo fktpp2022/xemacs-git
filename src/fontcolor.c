@@ -2016,12 +2016,15 @@ set_face_background_placement_attached_to (Lisp_Object obj, Lisp_Object face)
    per-character fallback that reads it lives in redisplay-x.c and is
    Xft-only, but the map and its lookup are font-layer state, so they are
    defined for every window system -- without a GTK definition the
-   cnfonts shim's overrides were unobservable on a GTK build. */
+   cnfonts shim's overrides were unobservable on a GTK build.  The
+   variable keeps its `xft-' name because that is the Lisp variable it
+   backs, `xft-font-overrides', which lisp/cnfonts-xemacs.el fills and the
+   gates read. */
 Lisp_Object Vxft_font_overrides;
 
 /* The (FAMILY . POINTS) override for UCS4, or nil. */
 Lisp_Object
-xft_font_override_for (unsigned int ucs4)
+font_override_for (unsigned int ucs4)
 {
   Lisp_Object rest = Vxft_font_overrides, found = Qnil;
 
@@ -2048,7 +2051,7 @@ UCS4, in the form (FAMILY . POINTS).
 {
   CHECK_FIXNUM (ucs4);
   return XFIXNUM (ucs4) < 0 ? Qnil
-    : xft_font_override_for ((unsigned int) XFIXNUM (ucs4));
+    : font_override_for ((unsigned int) XFIXNUM (ucs4));
 }
 
 /************************************************************************/

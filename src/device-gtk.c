@@ -171,12 +171,15 @@ mode.
   /* Turn of Ubuntu Unity title bar menu.  We don't handle it properly. */
   setenv("UBUNTU_MENUPROXY", "0", 0);
 
-  /* The GTK flavor is X11-based under the hood: the font map comes from
-     pango_xft_get_font_map(), the modifier mapping and device fds come from
-     GDK_*_XDISPLAY/ConnectionNumber, etc.  GDK prefers the Wayland backend
-     when WAYLAND_DISPLAY is set (e.g. WSLg), and feeding a Wayland display to
-     those X11 calls crashes in make-device.  Overwrite any requested backend:
-     this build cannot run on a non-X11 display anyway. */
+  /* ponytail: this build's font path is X11 under the hood -- the font
+     map comes from pango_xft_get_font_map(), and the modifier mapping and
+     device fds come from GDK_XDISPLAY and GDK_CONNECTION_NUMBER -- so a
+     non-X11 backend breaks make-device: GDK's Wayland display has no X
+     display number or connection number to hand to those calls, and the
+     font map is unusable either way.  GDK prefers the Wayland backend
+     when WAYLAND_DISPLAY is set (e.g. WSLg), and would segfault there,
+     so we overwrite any requested backend instead of honouring it.
+     Upgrade path: a Wayland-native font map would let this go. */
   setenv("GDK_BACKEND", "x11", 1);
 
   gtk_init (&argc, &argv);

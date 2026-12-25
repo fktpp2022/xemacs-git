@@ -95,7 +95,10 @@ do {								\
 /* For some code it's reasonable to have only one copy and conditionalize
    at run-time.  For other code it isn't. */
 
-static int 
+#ifndef THIS_IS_GTK
+/* Used by the XLFD registry matcher only, which the GTK flavor does not
+   compile (see XFUN (font_spec_matches_charset) below). */
+static int
 count_hyphens (const Ibyte *str, Bytecount length, Ibyte **last_hyphen)
 {
   int hyphen_count = 0; 
@@ -118,16 +121,17 @@ count_hyphens (const Ibyte *str, Bytecount length, Ibyte **last_hyphen)
 
   return hyphen_count;
 }
+#endif /* !THIS_IS_GTK */
 
 static int
-XFUN (font_spec_matches_charset) (struct device *d,
+XFUN (font_spec_matches_charset) (struct device * USED_IF_GTK (d),
 				  Lisp_Object charset,
 				  const Ibyte *nonreloc, Lisp_Object reloc,
 				  Bytecount offset, Bytecount length,
 				  enum font_specifier_matchspec_stages stage)
 {
-  Lisp_Object registries = Qnil;
-  Elemcount i, registries_len;
+  Lisp_Object USED_IF_X (registries) = Qnil;
+  Elemcount USED_IF_X (i), USED_IF_X (registries_len);
   const Ibyte *the_nonreloc;
   Bytecount the_length;
 
@@ -146,7 +150,7 @@ XFUN (font_spec_matches_charset) (struct device *d,
      gtk_find_charset_font uses, and STAGE_FINAL unconditionally. */
   return gtk_font_spec_matches_charset_coverage (d, charset, the_nonreloc,
 						 the_length, stage);
-#endif
+#else /* THIS_IS_GTK: the XLFD registry matcher below is X-only */
 
 #ifdef XEMACS_USE_XFT
   if (stage == STAGE_FINAL)
@@ -221,6 +225,7 @@ XFUN (font_spec_matches_charset) (struct device *d,
      	 }
     }
   return 0;
+#endif /* THIS_IS_GTK */
 }
 
 #ifndef HAVE_GTK

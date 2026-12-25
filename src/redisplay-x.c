@@ -488,7 +488,7 @@ static XftFont *
 xft_font_for_codepoint (Display *dpy, XftFont *base, FcChar32 ucs4)
 {
   XftFont *fallback;
-  Lisp_Object override = xft_font_override_for ((unsigned int) ucs4);
+  Lisp_Object override = font_override_for ((unsigned int) ucs4);
 
   if (!NILP (override))
     {

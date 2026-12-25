@@ -44,6 +44,14 @@
 ;; results would be invisible.
 (setq standard-output 'external-debugging-output)
 
+(defun gtk-font-menu-gui-size (name device)
+  "Return the point size of the Pango description NAME, or nil.
+The menu hands sizes down in points, so a name that carries the wrong
+number is a name whose size the font layer reinterpreted -- a
+unit-less size reads as pixels."
+  (let ((size (and name (font-size (gtk-font-create-object name device)))))
+    (and size (truncate (font-spatial-to-canonical size device)))))
+
 (cnfonts-gui-finish
  (lambda ()
    (if (not (eq (device-type (selected-device)) 'gtk))
@@ -71,22 +79,65 @@
 	 (cnfonts-gui-check '(consp (aref dcache 1))
 			    "the font menu lists families")
 
-	 ;; Select the family the gate prefers if it is present, else the
-	 ;; first listed family, and check the choice lands on the default
-	 ;; face's font.
-	 (let* ((families (mapcar #'(lambda (item) (aref item 0))
-				  (aref dcache 1)))
-		(family (or (car (member "DejaVu Sans" families))
-			    (car families)))
-		(idx (and family (position family families :test 'equal)))
-		(item (and idx (elt (aref dcache 1) idx))))
-	   (if (null item)
-	       (princ "SKIP: no selectable family to apply\n")
-	     (eval (aref item 1))
-	     (cnfonts-gui-check
-	      '(equal (list family)
-		      (font-family
-		       (gtk-font-create-object
-			(face-font-name 'default device)
-			device)))
-	      "selecting a family applies it to the default face"))))))))
+	 ;; The point size the default face is at before the menu touches
+	 ;; it.  The family submenu passes no size, so the menu re-derives
+	 ;; this one from the face and hands it back down.
+	 (let* ((font-data (gtk-font-menu-font-data 'default dcache))
+		(from-family (aref font-data 1))
+		(from-size (aref font-data 2)))
+
+	   (cnfonts-gui-check
+	    `(and (stringp ,from-family)
+		  (numberp ,from-size) (> ,from-size 0)
+		  (= ,from-size
+		     (gtk-font-menu-gui-size
+		      (font-instance-name
+		       (gtk-font-menu-load-font ,from-family nil ,from-size
+						nil nil))
+		      device)))
+	    "the font menu keeps the default face's point size")
+
+	   ;; Select the family the gate prefers if it is present, else the
+	   ;; first listed family, and check the choice lands on the default
+	   ;; face's font, at the same size it was at before.
+	   (let* ((families (mapcar #'(lambda (item) (aref item 0))
+				    (aref dcache 1)))
+		  (family (or (car (member "DejaVu Sans" families))
+			      (car families)))
+		  (idx (and family (position family families :test 'equal)))
+		  (item (and idx (elt (aref dcache 1) idx))))
+	     (if (null item)
+		 (princ "SKIP: no selectable family to apply\n")
+	       (eval (aref item 1))
+	       (cnfonts-gui-check
+		'(equal (list family)
+			(font-family
+			 (gtk-font-create-object
+			  (face-font-name 'default device)
+			  device)))
+		"selecting a family applies it to the default face")
+	       (cnfonts-gui-check
+		`(= ,from-size
+		    (gtk-font-menu-gui-size (face-font-name 'default device)
+					    device))
+		"selecting a family keeps the default face's point size")))
+
+	   ;; A size submenu entry carries a point size; picking it must
+	   ;; leave the default face at that size, not at its pixel twin.
+	   (let* ((sizes (mapcar #'(lambda (item) (aref item 0))
+				 (aref dcache 2)))
+		  (want (car (member (if (and (numberp from-size)
+					      (= from-size 14))
+					 "12"
+				       "14")
+				       sizes)))
+		  (idx (and want (position want sizes :test 'equal)))
+		  (item (and idx (elt (aref dcache 2) idx))))
+	     (if (null item)
+		 (princ "SKIP: no selectable size to apply\n")
+	       (eval (aref item 1))
+	       (cnfonts-gui-check
+		`(= ,(string-to-int want)
+		    (gtk-font-menu-gui-size (face-font-name 'default device)
+					    device))
+		"selecting a size applies that point size to the default face")))))))))

@@ -1,5 +1,7 @@
 # cnfonts's symbol, phonetic, and ornament requests become codepoint overrides
 
+*Amended 2026-12-25 by [#265](https://github.com/fktpp2022/xemacs-git/issues/265): the override map moved out of the Xft-only compilation unit (`src/font-mgr.c`) into the font layer proper (`src/fontcolor.c`), so `xft-font-overrides` is bound on every build and the shim records its overrides on a GTK build as well rather than warning and dropping them. The **reader** is still Xft-only: the per-character fallback that consults the map lives in `src/redisplay-x.c`, so on a GTK device the map is inert, and on a core-X device there is no Xft fallback either. The "The overrides are **Xft-only**" bullet below is superseded on the map's scope and on the shim's warning; the reader's scope stands.*
+
 XEmacs selects a font per charset, and a specifier tag can only match charsets ([ADR 0002](0002-cnfonts-xemacs-backend-via-specifier-tag-sets.md)). Three of cnfonts's font requests have no charset to select: the GNU scripts `symbol` and `phonetic`, and its four ornament codepoint ranges. The shim used to drop them with a warning, so the align page's symbol and ornament glyphs fell to per-character fallback — which picks whatever installed font covers the codepoint, at the size of the charset's own font, not the profile's symbol or ornament size. Editing those sizes in the profile changed nothing on screen: the reported symptom.
 
 ## Decision
