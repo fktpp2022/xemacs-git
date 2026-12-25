@@ -78,7 +78,7 @@ endif()
 # the exit status; FAIL: and SKIP: keep a broken run and a skipped one
 # distinguishable in the log.
 foreach(gui_gate cnfonts-xemacs-gui cnfonts-command-matrix-gui font-layer-gui
-		gtk-font-gui gtk-font-menu-gui xft-rendering-gui)
+		gtk-font-gui gtk-frobbers-gui gtk-font-menu-gui xft-rendering-gui)
   add_test(
     NAME "gui-${gui_gate}"
     COMMAND ${CMAKE_COMMAND}
