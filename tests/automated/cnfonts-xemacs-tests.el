@@ -331,24 +331,25 @@
  (Assert (= 1 (length cnfonts-xemacs-tests--warned))
          "the ignored frame warns once"))
 
-;; GTK has no per-charset fallback, so only the script-level requests apply,
-;; as the plain font.  The Latin font must never win there.
+;; GTK now behaves like X: the plain font stays Latin and CJK
+;; is tagged.
 (cnfonts-xemacs-tests--with-sink
  (flet ((device-type (&optional _device) 'gtk))
    (set-face-attribute 'default nil :font (make-font :family "Latin"))
-   (Assert (null (cnfonts-xemacs-tests--specs))
-           "the Latin font is not set on GTK")
+   (Assert (equal (cnfonts-xemacs-tests--spec nil) "Latin-device")
+           "the Latin font is set on GTK")
    (set-fontset-font "fontset-default" 'han (make-font :family "CJK"))
-   (Assert (equal (cnfonts-xemacs-tests--spec nil) "CJK-device")
-           "the CJK font becomes the plain font on GTK")
-   (Assert (null (cnfonts-xemacs-tests--spec '(cnfonts-dimension-2)))
-           "GTK sets no tagged specification")
+   (Assert (equal (cnfonts-xemacs-tests--spec '(cnfonts-dimension-2))
+                  '((cnfonts-dimension-2) . "CJK-device"))
+           "the CJK font is tagged on GTK")
+   (Assert (equal (cnfonts-xemacs-tests--spec nil) "Latin-device")
+           "the plain font remains Latin on GTK")
    (set-fontset-font "fontset-default" nil (make-font :family "EXTB")
                      nil 'prepend)
-   (Assert (equal (cnfonts-xemacs-tests--spec nil) "CJK-device")
-           "the nil-charset bucket does not replace the CJK font on GTK")
-   (Assert (>= (length cnfonts-xemacs-tests--warned) 3)
-           "every GTK request warns")))
+   (Assert (equal (cnfonts-xemacs-tests--spec nil) "Latin-device")
+           "the nil-charset bucket does not replace the Latin font on GTK")
+   (Assert (= 0 (length cnfonts-xemacs-tests--warned))
+           "GTK requests no longer warn")))
 
 ;;; The editor half: the GNU calls cnfonts-ui makes at load time
 

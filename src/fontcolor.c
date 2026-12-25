@@ -2010,6 +2010,50 @@ set_face_background_placement_attached_to (Lisp_Object obj, Lisp_Object face)
   FACE_BACKGROUND_PLACEMENT_SPECIFIER_FACE (face_background_placement) = face;
 }
 
+/* Codepoint font overrides consulted before charset coverage.  Entries are
+   (RANGE FAMILY . POINTS); RANGE is a (FROM . TO) cons and the last
+   matching entry wins.  Lisp fills this from `set-fontset-font'.  The
+   per-character fallback that reads it lives in redisplay-x.c and is
+   Xft-only, but the map and its lookup are font-layer state, so they are
+   defined for every window system -- without a GTK definition the
+   cnfonts shim's overrides were unobservable on a GTK build.  The
+   variable keeps its `xft-' name because that is the Lisp variable it
+   backs, `xft-font-overrides', which lisp/cnfonts-xemacs.el fills and the
+   gates read. */
+Lisp_Object Vxft_font_overrides;
+
+/* The (FAMILY . POINTS) override for UCS4, or nil. */
+Lisp_Object
+font_override_for (unsigned int ucs4)
+{
+  Lisp_Object rest = Vxft_font_overrides, found = Qnil;
+
+  while (CONSP (rest))
+    {
+      Lisp_Object entry = XCAR (rest);
+      Lisp_Object range = CONSP (entry) ? XCAR (entry) : Qnil;
+
+      if (CONSP (range) && FIXNUMP (XCAR (range)) && FIXNUMP (XCDR (range))
+	  && (EMACS_INT) ucs4 >= XFIXNUM (XCAR (range))
+	  && (EMACS_INT) ucs4 <= XFIXNUM (XCDR (range)))
+	found = XCDR (entry);
+      rest = XCDR (rest);
+    }
+  return found;
+}
+
+DEFUN ("xft-font-override", Fxft_font_override, 1, 1, 0, /*
+Return the codepoint override for UCS4, or nil.
+The answer is the last entry of `xft-font-overrides' whose range contains
+UCS4, in the form (FAMILY . POINTS).
+*/
+      (ucs4))
+{
+  CHECK_FIXNUM (ucs4);
+  return XFIXNUM (ucs4) < 0 ? Qnil
+    : font_override_for ((unsigned int) XFIXNUM (ucs4));
+}
+
 /************************************************************************/
 /*                            initialization                            */
 /************************************************************************/
@@ -2046,6 +2090,7 @@ syms_of_fontcolor (void)
   DEFSUBR (Ffont_instance_truename);
   DEFSUBR (Ffont_instance_properties);
   DEFSUBR (Ffont_list);
+  DEFSUBR (Fxft_font_override);
 
   /* Qcolor, Qfont defined in general.c */
   DEFSYMBOL (Qface_boolean);
@@ -2091,6 +2136,15 @@ vars_of_fontcolor (void)
 {
   Lisp_Color_Instance *c;
   Lisp_Font_Instance *f;
+
+  DEFVAR_LISP ("xft-font-overrides", &Vxft_font_overrides /*
+Ordered codepoint font overrides consulted before charset coverage.
+Each entry is (RANGE FAMILY . POINTS), RANGE a (FROM . TO) cons; the Xft
+per-character fallback draws a covered codepoint in FAMILY at POINTS even
+when the charset's own font has a glyph for it.  The last matching entry
+wins.  The map is read through `xft-font-override'.
+*/ );
+  Vxft_font_overrides = Qnil;
 
   Vthe_null_color_instance = ALLOC_NORMAL_LISP_OBJECT (color_instance);
   c = XCOLOR_INSTANCE (Vthe_null_color_instance);

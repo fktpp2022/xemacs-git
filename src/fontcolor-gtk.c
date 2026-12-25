@@ -273,6 +273,8 @@ gtk_initialize_font_instance (struct Lisp_Font_Instance *f,
   
   pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
 				 DEVICE_GTK_CONTEXT (d), pfd);
+  /* The language is Pango's own interned pointer -- a boxed type it owns
+     and caches -- so it is ours to use and not to free. */
   pfm = pango_font_get_metrics (pf, pango_language_from_string ("en"));
   pfd = pango_font_describe (pf);
   nm = pango_font_description_to_string (pfd);
@@ -359,40 +361,48 @@ gtk_font_instance_properties (struct Lisp_Font_Instance *UNUSED (f))
   return result;
 }
 
-/* Return a list of font instance strings for a given face.
-
-   The only documentation I could find of these strings is in the GNU
-   Emacs manual. */
-static Lisp_Object
-gtk_font_describe_face(const char *name, PangoFontFace *face)
+/* Snap WEIGHT to the nearest Pango weight that
+   pango_font_description_to_string() can spell with a word.  A face's
+   weight may be a fontconfig value Pango cannot name, which would
+   otherwise be printed as the unparseable "weight=NNN". */
+static PangoWeight
+gtk_named_weight (PangoWeight weight)
 {
-  Lisp_Object result = Qnil;
-  DECLARE_EISTRING (full_name);
-  int *sizes, n_sizes, ii;
-  Ibyte *face_name;
-  Bytecount face_name_len;
+  static const PangoWeight named[] = {
+    PANGO_WEIGHT_THIN, PANGO_WEIGHT_ULTRALIGHT, PANGO_WEIGHT_LIGHT,
+    PANGO_WEIGHT_SEMILIGHT, PANGO_WEIGHT_BOOK, PANGO_WEIGHT_NORMAL,
+    PANGO_WEIGHT_MEDIUM, PANGO_WEIGHT_SEMIBOLD, PANGO_WEIGHT_BOLD,
+    PANGO_WEIGHT_ULTRABOLD, PANGO_WEIGHT_HEAVY, PANGO_WEIGHT_ULTRAHEAVY
+  };
+  unsigned int i, best = 0;
+  int best_delta = INT_MAX;
 
-  eicpy_ext (full_name, name, Qutf_8);
-  eicat_ascii (full_name, " ");
-  TO_INTERNAL_FORMAT (C_STRING, pango_font_face_get_face_name (face),
-                      ALLOCA, (face_name, face_name_len),
-                      Qutf_8);
-  eicat_raw (full_name, face_name, face_name_len);
-
-  pango_font_face_list_sizes (face, &sizes, &n_sizes);
-
-  if (sizes == 0)
+  for (i = 0; i < countof (named); i++)
     {
-      return list1 (eimake_string (full_name));
+      int delta = weight > named[i] ? weight - named[i] : named[i] - weight;
+      if (delta < best_delta)
+        {
+          best_delta = delta;
+          best = i;
+        }
     }
+  return named[best];
+}
 
-  for (ii = n_sizes - 1; ii >= 0; ii--)
-    {
-      result = Fcons (emacs_sprintf_string ("%s-%d", eidata (full_name), ii),
-                      result);
-    }
+/* Return the genuine Pango description of FACE as a Lisp string. */
+static Lisp_Object
+gtk_font_describe_face (PangoFontFace *face)
+{
+  PangoFontDescription *desc = pango_font_face_describe (face);
+  char *str;
+  Lisp_Object result;
 
-  g_free (sizes);
+  pango_font_description_set_weight
+    (desc, gtk_named_weight (pango_font_description_get_weight (desc)));
+  str = pango_font_description_to_string (desc);
+  result = build_cistring (str);
+  g_free (str);
+  pango_font_description_free (desc);
   return result;
 }
 
@@ -427,17 +437,99 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
 
       pango_font_family_list_faces (families[i], &faces, &n_faces);
       for (j = n_faces - 1 ; j >= 0; j--)
-	{
-	  Lisp_Object args[] = { Qnil, result };
-	  args[0]
-            = gtk_font_describe_face (pango_font_family_get_name (families[i]),
-                                      faces[j]),
-	  result = Fappend (countof (args), args);
-	}
+        {
+          result = Fcons (gtk_font_describe_face (faces[j]), result);
+        }
       g_free (faces);
     }
   g_free (families);
   return result;
+}
+
+/* These helpers are referenced by the GTK flavor of
+   `font_spec_matches_charset' in fontcolor-xlike-inc.c, included below,
+   so they must be defined first. */
+
+/* A NUL-terminated copy of the internal bytes [NONRELOC, NONRELOC +
+   LENGTH) for Pango, whose parsers take C strings.  Both callers hand
+   over the face font's name in the internal representation -- a whole
+   Lisp string, or a run of one -- and that representation is UTF-8
+   (ADR 0006), so the copy is already the UTF-8 name.  The caller frees
+   it. */
+static char *
+pango_font_name_from_internal (const Ibyte *nonreloc, Bytecount length)
+{
+  char *name = xnew_array (char, (size_t) length + 1);
+  memcpy (name, nonreloc, (size_t) length);
+  name[length] = '\0';
+  return name;
+}
+
+static int
+gtk_font_covers_charset (PangoFont *pf, Lisp_Object charset)
+{
+  /* ponytail: coverage here means "the font has a glyph for these
+     codepoints", which does not depend on the language, so the interned
+     constant answers instead of asking what language is selected.
+     PangoLanguage is a boxed type Pango owns and interns, so the
+     pointer is ours to use and not to free -- g_object_unref on it
+     crashes, and there is no reference to release. */
+  PangoLanguage *lang = pango_language_from_string ("en");
+  PangoCoverage *coverage = pango_font_get_coverage (pf, lang);
+
+  if (!coverage)
+    return 0;
+
+  int l1, l2, h1, h2;
+  get_charset_limits (charset, &l1, &l2, &h1, &h2);
+  int covered = 1;
+  for (int i = l1; i <= h1 && covered; i++)
+    for (int j = l2; j <= h2 && covered; j++)
+      {
+        int ucode = charset_codepoint_to_unicode (charset, i, j, CONVERR_FAIL);
+        if (ucode >= 0 && !(ucode < 0x20 || (ucode >= 0x7f && ucode < 0xa0)))
+          {
+            if (pango_coverage_get (coverage, ucode) == PANGO_COVERAGE_NONE)
+              covered = 0;
+          }
+      }
+
+  g_object_unref (coverage);
+  return covered;
+}
+
+static int
+gtk_font_spec_matches_charset_coverage (struct device *d, Lisp_Object charset,
+					const Ibyte *the_nonreloc,
+					Bytecount the_length,
+					enum font_specifier_matchspec_stages stage)
+{
+  PangoFontDescription *pfd;
+  PangoFont *pf;
+  int covered;
+
+  if (stage == STAGE_FINAL || NILP (charset))
+    return 1;
+  assert (stage == STAGE_INITIAL);
+
+  /* font_description_from_string() wants a NUL-terminated UTF-8 name. */
+  {
+    char *name = pango_font_name_from_internal (the_nonreloc, the_length);
+    pfd = font_description_from_string (name);
+    xfree (name);
+  }
+  if (!pfd)
+    return 0;
+
+  pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
+				 DEVICE_GTK_CONTEXT (d), pfd);
+  pango_font_description_free (pfd);
+  if (!pf)
+    return 0;
+
+  covered = gtk_font_covers_charset (pf, charset);
+  g_object_unref (pf);
+  return covered;
 }
 
 /* Include the charset support, shared, for the moment, with X11.  */
@@ -447,12 +539,42 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
 /* find a font spec that matches font spec FONT and also matches
    (the registry of) CHARSET. */
 static Lisp_Object
-gtk_find_charset_font (Lisp_Object UNUSED (device), Lisp_Object font,
-                       Lisp_Object UNUSED (charset),
-                       enum font_specifier_matchspec_stages UNUSED (stage))
+gtk_find_charset_font (Lisp_Object device, Lisp_Object font,
+                       Lisp_Object charset,
+                       enum font_specifier_matchspec_stages stage)
 {
-  /* Pango doesn't understand charset.  Maybe PangoCoverage? */
-  return font;
+  if (stage == STAGE_FINAL)
+    return font;
+  assert (stage == STAGE_INITIAL);
+
+  CHECK_STRING (font);
+  CHECK_CHARSET (charset);
+
+  struct device *d = XDEVICE (device);
+  char *name = pango_font_name_from_internal (XSTRING_DATA (font),
+					      XSTRING_LENGTH (font));
+  PangoFontDescription *pfd = font_description_from_string (name);
+  xfree (name);
+  if (!pfd)
+    return Qnil;
+
+  PangoFont *pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
+                                           DEVICE_GTK_CONTEXT (d), pfd);
+  pango_font_description_free (pfd);
+  if (!pf)
+    return Qnil;
+
+  int covered = gtk_font_covers_charset (pf, charset);
+  g_object_unref (pf);
+
+  /* ponytail: no installed font covers CHARSET at all.  We return Qnil, so
+     the specifier advances to the next stage (STAGE_FINAL, which accepts
+     unconditionally and lets Pango's own per-character fallback supply
+     missing glyphs at draw time) rather than crashing or inventing a font.
+     Upgrade path: enumerate pango_font_map_list_families() and pick a
+     covering family for the charset, once a family-discovery API is
+     exposed to Lisp. */
+  return covered ? font : Qnil;
 }
 
 DEFUN ("gtk-set-font-weight", Fgtk_set_font_weight, 2, 3, 0, /*
@@ -480,128 +602,6 @@ Return a specificer for FONT with WEIGHT numeric value on DEVICE.
   return val;
 }
 
-DEFUN ("gtk-make-font-bold", Fgtk_make_font_bold, 1, 2, 0, /*
-Return a specifier for bold version of FONT on DEVICE.
-*/
-       (font, UNUSED (device)))
-{
-  PangoFontDescription *pfd;
-  char *extname, *new_name;
-  Lisp_Object val;
-  
-  CHECK_STRING (font);
-  extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  pfd = font_description_from_string (extname);
-
-  pango_font_description_set_weight (pfd, PANGO_WEIGHT_BOLD);
-  new_name = pango_font_description_to_string (pfd);
-#ifdef DEBUG_XEMACS
-  if (debug_gtk_fonts)
-    debug_out ("%s -> %s\n", extname, new_name);
-#endif
-  val = build_cistring (new_name);
-  g_free (new_name);
-  pango_font_description_free (pfd);
-  return val;
-}
-
-DEFUN ("gtk-make-font-unbold", Fgtk_make_font_unbold, 1, 2, 0, /*
-Return a specifier for normal, non-bold version of FONT on DEVICE.
-*/
-       (font, UNUSED (device)))
-{
-  PangoFontDescription *pfd;
-  char *extname, *new_name;
-  Lisp_Object val;
-  
-  CHECK_STRING (font);
-  extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  pfd = font_description_from_string (extname);
-
-  pango_font_description_set_weight (pfd, PANGO_WEIGHT_MEDIUM);
-  new_name = pango_font_description_to_string (pfd);
-#ifdef DEBUG_XEMACS
-  if (debug_gtk_fonts)
-    debug_out ("%s -> %s\n", extname, new_name);
-#endif
-  val = build_cistring (new_name);
-  g_free (new_name);
-  pango_font_description_free (pfd);
-  return val;
-}
-
-DEFUN ("gtk-make-font-italic", Fgtk_make_font_italic, 1, 2, 0, /*
-Return a specifier for italic version of FONT on DEVICE.
-*/
-       (font, UNUSED (device)))
-{
-  PangoFontDescription *pfd;
-  char *extname, *new_name;
-  Lisp_Object val;
-  
-  CHECK_STRING (font);
-  extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  pfd = font_description_from_string (extname);
-
-  pango_font_description_set_style (pfd, PANGO_STYLE_ITALIC);
-  new_name = pango_font_description_to_string (pfd);
-#ifdef DEBUG_XEMACS
-  if (debug_gtk_fonts)
-    debug_out ("%s -> %s\n", extname, new_name);
-#endif
-  val = build_cistring (new_name);
-  g_free (new_name);
-  pango_font_description_free (pfd);
-  return val;
-}
-
-DEFUN ("gtk-make-font-unitalic", Fgtk_make_font_unitalic, 1, 2, 0, /*
-Return a specifier for normal, non-italic version of FONT on DEVICE.
-*/
-       (font, UNUSED (device)))
-{
-  PangoFontDescription *pfd;
-  char *extname, *new_name;
-  Lisp_Object val;
-  
-  CHECK_STRING (font);
-  extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  pfd = font_description_from_string (extname);
-
-  pango_font_description_set_style (pfd, PANGO_STYLE_NORMAL);
-  new_name = pango_font_description_to_string (pfd);
-  val = build_cistring (new_name);
-  g_free (new_name);
-  pango_font_description_free (pfd);
-  return val;
-}
-
-DEFUN ("gtk-make-font-bold-italic", Fgtk_make_font_bold_italic, 1, 2, 0, /*
-Return a specifier for bold italic version of FONT on DEVICE.
-*/
-       (font, UNUSED (device)))
-{
-  PangoFontDescription *pfd;
-  char *extname, *new_name;
-  Lisp_Object val;
-  
-  CHECK_STRING (font);
-  extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  pfd = font_description_from_string (extname);
-
-  pango_font_description_set_weight (pfd, PANGO_WEIGHT_BOLD);
-  pango_font_description_set_style (pfd, PANGO_STYLE_ITALIC);
-  new_name = pango_font_description_to_string (pfd);
-#ifdef DEBUG_XEMACS
-  if (debug_gtk_fonts)
-    debug_out ("%s -> %s\n", extname, new_name);
-#endif
-  val = build_cistring (new_name);
-  g_free (new_name);
-  pango_font_description_free (pfd);
-  return val;
-}
-
 
 #if GTK_CHECK_VERSION(3, 2, 0)
 static gboolean
@@ -687,11 +687,6 @@ void
 syms_of_fontcolor_gtk (void)
 {
   DEFSUBR (Fgtk_set_font_weight);
-  DEFSUBR (Fgtk_make_font_bold);
-  DEFSUBR (Fgtk_make_font_unbold);
-  DEFSUBR (Fgtk_make_font_italic);
-  DEFSUBR (Fgtk_make_font_unitalic);
-  DEFSUBR (Fgtk_make_font_bold_italic);
   DEFSUBR (Fgtk_select_font);
 }
 
