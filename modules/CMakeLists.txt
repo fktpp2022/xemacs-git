@@ -60,6 +60,13 @@ function(xemacs_add_module name)
     "${CMAKE_BINARY_DIR}/src"
   )
 
+  # The module sources include src/lisp.h, which pulls in tls.h and, with
+  # TLS enabled, <openssl/ssl.h>.  Modules do not link xemacs-core, so they
+  # do not inherit its PUBLIC include directories.
+  if((HAVE_OPENSSL OR WITH_OPENSSL_BIGNUM) AND OPENSSL_INCLUDE_DIR)
+    target_include_directories(${name} PRIVATE "${OPENSSL_INCLUDE_DIR}")
+  endif()
+
   # Match the defines ellcc uses when compiling modules.
   target_compile_definitions(${name} PRIVATE
     HAVE_CONFIG_H
