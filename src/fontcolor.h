@@ -136,8 +136,12 @@ void set_face_background_placement_attached_to (Lisp_Object obj,
 
 /* Codepoint font overrides consulted before charset coverage.  The
    per-character fallback (redisplay-x.c) reads this. Defined in
-   fontcolor.c. */
+   fontcolor.c.  The map now serves every window system, so only the
+   lookup keeps a C name of its own; the `xft-' prefix survives on
+   `Vxft_font_overrides' because that is the Lisp variable it backs,
+   `xft-font-overrides', which lisp/cnfonts-xemacs.el fills and the gates
+   read. */
 extern Lisp_Object Vxft_font_overrides;
-extern Lisp_Object xft_font_override_for (unsigned int ucs4);
+extern Lisp_Object font_override_for (unsigned int ucs4);
 
 #endif /* INCLUDED_fontcolor_h_ */
