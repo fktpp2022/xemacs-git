@@ -1512,6 +1512,72 @@ of the child's exit status, standard output, and standard error."
       (elpa-tests-delete-tree work)
       (elpa-tests-delete-tree archive))))
 
+;;; Install progress and cancellation
+
+(defun elpa-tests-message-p (message-list regexp)
+  "Return non-nil if any message in MESSAGE-LIST matches REGEXP."
+  (let ((found nil))
+    (dolist (message message-list)
+      (when (and (null found) (string-match regexp message))
+        (setq found t)))
+    found))
+
+(defmacro elpa-tests-with-messages (var &rest body)
+  "Record the `message' calls in BODY into the list bound to VAR.
+`Check-Message' cannot be used here: the harness's defadvice wrapper does
+not catch the `message' calls a compiled `elpa.el' makes, so `message' is
+shadowed with `fset' instead.  VAR must be initialized to nil by the
+caller, since it is read after this form returns."
+  `(let ((elpa-tests-message-orig (symbol-function 'message)))
+     (fset 'message (lambda (&rest elpa-tests-message-args)
+                      (push (apply #'format elpa-tests-message-args) ,var)))
+     (unwind-protect
+         (progn ,@body)
+       (fset 'message elpa-tests-message-orig))))
+
+;; An install must announce each phase, so a startup-driven install is not a
+;; silent wait.  The fixture is a local archive, so the HTTP-only
+;; "fetching index"/"downloading" messages are not expected here.
+(elpa-tests-with-temp-user-dir
+  (let ((elpa-archives (list (cons "fixture-progress" (elpa-tests-fixture))))
+        (messages nil))
+    (Assert (= 2 (elpa-refresh-contents)))
+    (elpa-tests-with-messages messages
+      (Assert (eq 'queue (elpa-install "queue"))
+              "the install resolves queue by name"))
+    (Assert (elpa-tests-message-p messages
+                                  (regexp-quote "ELPA: installing queue 0.2"))
+            "the install announces the build it is staging")
+    (Assert (elpa-tests-message-p messages
+                                 (regexp-quote "ELPA: installed queue 0.2"))
+            "a finished install announces the published build")))
+
+;; A C-g during an install cancels it: `elpa-install' reports the cancel and
+;; returns nil instead of unwinding the whole calling form (the init file when
+;; started from `use-package' :ensure).  The quit is injected at the staging
+;; step, where a keyboard quit would land.
+(elpa-tests-with-temp-user-dir
+  (let ((orig (symbol-function 'elpa--stage-tar))
+        (elpa-archives (list (cons "fixture-cancel" (elpa-tests-fixture))))
+        (messages nil))
+    (fset 'elpa--stage-tar (lambda (&rest _args) (signal 'quit nil)))
+    (unwind-protect
+        (progn
+          (Assert (= 2 (elpa-refresh-contents)))
+          (elpa-tests-with-messages messages
+            (Assert (null (elpa-install "queue"))
+                    "a quit cancels the install and returns nil"))
+          (Assert (elpa-tests-message-p messages
+                                        (regexp-quote
+                                         "ELPA: install of queue canceled"))
+                  "a canceled install is reported")
+          (Assert (not (elpa-installed-p "queue"))
+                  "a canceled install publishes nothing")
+          (Assert (not (file-exists-p (expand-file-name ".staging/"
+                                                         elpa-user-dir)))
+                  "a canceled install leaves no staging residue"))
+      (fset 'elpa--stage-tar orig))))
+
 ;;; Terminal line
 
 ;; Spec section 9 ends the offline suite with an expected terminal

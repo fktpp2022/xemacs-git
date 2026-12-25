@@ -239,6 +239,11 @@ HTTP transport from ordinary code, including in batch mode."
     (while (and (not done) (< ticks max-ticks))
       (async-scheduler-tick)
       (sleep-for 0.01)
+      ;; `sleep-for' does not update the display, so progress messages
+      ;; would stay invisible for the whole transfer.  Redisplay
+      ;; periodically to show them.
+      (when (= 0 (% ticks 50))
+	(redisplay))
       (setq ticks (1+ ticks)))
     (unless done
       (error "ELPA asynchronous fetch did not complete within its timeout"))
@@ -385,8 +390,10 @@ the version-1 gate."
     (cond
      ((elpa--location-http-p base)
       (let* ((url (elpa--remote-url base "archive-contents"))
-	     (result (elpa--http-get url elpa--index-timeout
-				     (format "ELPA archive not found: %s" url)))
+	     (result (progn
+		       (message "ELPA: fetching package index from %s..." url)
+		       (elpa--http-get url elpa--index-timeout
+				       (format "ELPA archive not found: %s" url))))
 	     (body (nth 2 result)))
 	(unless (stringp body)
 	  (error "ELPA archive index fetch returned no body: %s" url))
@@ -497,11 +504,23 @@ NAME."
 	 (elpa--install-refreshed-archives nil)
 	 (elpa--install-emacs-requirements nil))
     (elpa--ensure-allowlisted name)
-    ;; Top-level installs keep milestone 1's refresh-before-install.
-    (elpa-refresh-contents archive)
-    (setq elpa--install-refreshed-archives
-	  (list (elpa--archive-name archive)))
-    (prog1 (elpa--install-1 name version archive)
+    (prog1
+	(condition-case nil
+	     (progn
+	       ;; Top-level installs keep milestone 1's refresh-before-install.
+	       (elpa-refresh-contents archive)
+	       (setq elpa--install-refreshed-archives
+		     (list (elpa--archive-name archive)))
+	       (elpa--install-1 name version archive))
+	   (quit
+	    ;; A C-g during an install cancels it rather than unwinding the
+	    ;; whole calling form (the init file when started from
+	    ;; `use-package' :ensure).  The staging tree is removed by
+	    ;; `elpa--install-artifact's unwind-protect.
+	    ;; shortcut: the transfer that was in flight keeps running until it
+	    ;; finishes; there is no coroutine-kill API yet.
+	    (message "ELPA: install of %s canceled" name)
+	    nil))
       (elpa--warn-emacs-summary))))
 
 (defun elpa--installed-at-least (name version)
@@ -707,6 +726,7 @@ Lisp string."
     (cond ((elpa--location-http-p base)
 	   (let ((url (elpa--remote-url base
 					(concat artifact-base extension))))
+	     (message "ELPA: downloading %s..." url)
 	     (elpa--http-download url artifact elpa--artifact-timeout
 				  (format "Package artifact not found: %s"
 					  url))))
@@ -742,6 +762,7 @@ has been published."
     (when (file-exists-p staging)
       (elpa--delete-tree staging))
     (make-directory staging t)
+    (message "ELPA: installing %s %s..." name (elpa-version-join version))
     (unwind-protect
 	(let* ((extension (if (eq kind 'tar) ".tar" ".el"))
 	       (artifact (elpa--acquire-artifact base artifact-base
@@ -758,7 +779,9 @@ has been published."
 	      (error "Package `%s' is already installed in %s"
 			     name published))
 	    (rename-file content published)
-	    (elpa--delete-old-builds name version)))
+	    (elpa--delete-old-builds name version)
+	    (message "ELPA: installed %s %s" name
+		     (elpa-version-join version))))
       (ignore-errors (elpa--delete-tree staging))
       (when (and (file-directory-p staging-root)
 		 (= 2 (length (directory-files staging-root))))
