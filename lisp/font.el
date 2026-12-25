@@ -1075,17 +1075,32 @@ for use in the 'weight' field of an mswindows font string.")
 description.")
 
 (defconst gtk-font-parse-weight-mappings
-  '(("extralight" . :extra-light)
-    ("light"      . :light)
-    ("semilight"  . :demi-light)
-    ("book"       . :book)
-    ("medium"     . :medium)
-    ("normal"     . :normal)
-    ("semibold"   . :demi-bold)
-    ("bold"       . :bold)
-    ("ultrabold"  . :extra-bold))
+  '(("thin"        . :extra-light)
+    ("extralight"  . :extra-light)
+    ("ultra-light" . :extra-light)
+    ("light"       . :light)
+    ("semilight"   . :demi-light)
+    ("semi-light"  . :demi-light)
+    ("book"        . :book)
+    ("medium"      . :medium)
+    ("normal"      . :normal)
+    ("regular"     . :normal)
+    ("semibold"    . :demi-bold)
+    ("semi-bold"   . :demi-bold)
+    ("bold"        . :bold)
+    ("ultrabold"   . :extra-bold)
+    ("ultra-bold"  . :extra-bold)
+    ("heavy"       . :extra-bold)
+    ("black"       . :extra-bold)
+    ("ultraheavy"  . :extra-bold)
+    ("ultra-heavy" . :extra-bold))
   "An assoc list mapping the lowercased Pango weight words of a font
-description to keywords.")
+description to keywords.
+
+Both the spellings `gtk-font-create-name' produces (\"SemiBold\") and the
+canonical spellings `pango_font_description_to_string' produces
+(\"Semi-Bold\") are accepted, so the parser round-trips the descriptions
+the GTK backend actually returns.")
 
 (defun gtk-font-create-name (fontobj &optional device)
   "Return a Pango font description constructed from FONTOBJ, for GTK devices.

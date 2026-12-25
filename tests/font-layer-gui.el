@@ -58,123 +58,160 @@
   (font-create-object (font-create-name font device) device))
 
 (let* ((device (selected-device))
-       (xft (featurep 'xft-fonts))
-       (names (font-list "*" device 50))
-       (families (font-family-list device))
-       (family (or (car (member "DejaVu Sans" families))
-		   (car families))))
-
-  (cnfonts-gui-check '(eq 'x (device-type (selected-device)))
-			"the selected device is an x device")
+       (type (device-type device))
+       (names (font-list "*" device 50)))
 
   (cnfonts-gui-check 'names "font-list returns fonts")
 
-  (if xft
-      (progn
-	(cnfonts-gui-check
-	 '(every #'(lambda (name) (not (eq ?- (aref name 0)))) names)
-	 "font-list returns no XLFDs on an Xft build")
+  (cond
 
-	(cnfonts-gui-check
-	 '(every #'(lambda (name) (make-font-instance name device t)) names)
-	 "the first listed fonts all load on an Xft build")
+   ;; GTK build: the backend speaks Pango descriptions.
+   ((eq type 'gtk)
+    (let ((family (or (car (font-family (gtk-font-create-object (car names))))
+		      "Sans")))
+      (cnfonts-gui-check
+       '(every #'(lambda (name)
+		   (and (stringp name) (not (eq ?- (aref name 0)))))
+	       names)
+       "font-list returns no XLFDs on a gtk build")
 
-	(cnfonts-gui-check 'families "font-family-list returns families")
+      (cnfonts-gui-check
+       '(every #'(lambda (name)
+		   (car (font-family (gtk-font-create-object name))))
+	       names)
+       "the listed names parse as Pango descriptions")
 
-	(cnfonts-gui-check
-	 '(equal (font-family (font-layer-gui-roundtrip
-			       (make-font :family family :size 14) device))
-		 (font-family (make-font :family family :size 14)))
-	 "the family round-trips through name and object")
+      (cnfonts-gui-check
+       '(equal (font-family
+		(font-layer-gui-roundtrip
+		 (make-font :family family :size 14) device))
+	       (font-family (make-font :family family :size 14)))
+       "the family round-trips through name and object")
 
-	(if (font-layer-gui-family-has-weight-p
-	     family fc-font-name-weight-bold device)
+      (cnfonts-gui-check
+       '(try-font-name
+	 (font-create-name (make-font :family family :size 14) device) device)
+       "try-font-name accepts the name producer's own output")))
+
+   ;; X build: every existing X-era behaviour must be unchanged.
+   ((eq type 'x)
+    (let* ((xft (featurep 'xft-fonts))
+	   (families (font-family-list device))
+	   (family (or (car (member "DejaVu Sans" families))
+		       (car families))))
+
+      (cnfonts-gui-check '(eq 'x (device-type (selected-device)))
+			 "the selected device is an x device")
+
+      (if xft
+	  (progn
 	    (cnfonts-gui-check
-	     '(eq :bold (font-weight
-			 (font-layer-gui-roundtrip
-			  (make-font :family family :weight :bold :size 14)
-			  device)))
-	     "the weight round-trips through name and object")
-	  (font-layer-gui-skip "weight round-trip: %s has no bold variant"
-			       family))
+	     '(every #'(lambda (name) (not (eq ?- (aref name 0)))) names)
+	     "font-list returns no XLFDs on an Xft build")
 
-	(let ((slant-family
-	       (cond ((font-layer-gui-family-has-slant-p
-		       family fc-font-name-slant-italic device)
-		      family)
-		     ((and (member "Latin Modern Roman" families)
-			   (font-layer-gui-family-has-slant-p
-			    "Latin Modern Roman" fc-font-name-slant-italic device))
-		      "Latin Modern Roman"))))
-	  (if slant-family
+	    (cnfonts-gui-check
+	     '(every #'(lambda (name) (make-font-instance name device t)) names)
+	     "the first listed fonts all load on an Xft build")
+
+	    (cnfonts-gui-check 'families "font-family-list returns families")
+
+	    (cnfonts-gui-check
+	     '(equal (font-family (font-layer-gui-roundtrip
+				   (make-font :family family :size 14) device))
+		     (font-family (make-font :family family :size 14)))
+	     "the family round-trips through name and object")
+
+	    (if (font-layer-gui-family-has-weight-p
+		 family fc-font-name-weight-bold device)
+		(cnfonts-gui-check
+		 '(eq :bold (font-weight
+			     (font-layer-gui-roundtrip
+			      (make-font :family family :weight :bold :size 14)
+			      device)))
+		 "the weight round-trips through name and object")
+	      (font-layer-gui-skip "weight round-trip: %s has no bold variant"
+				   family))
+
+	    (let ((slant-family
+		   (cond ((font-layer-gui-family-has-slant-p
+			   family fc-font-name-slant-italic device)
+			  family)
+			 ((and (member "Latin Modern Roman" families)
+			       (font-layer-gui-family-has-slant-p
+				"Latin Modern Roman" fc-font-name-slant-italic device))
+			  "Latin Modern Roman"))))
+	      (if slant-family
+		  (cnfonts-gui-check
+		   '(font-italic-p
+		     (font-layer-gui-roundtrip
+		      (let ((font (make-font :family slant-family :size 14)))
+			(set-font-italic-p font t)
+			font)
+		      device))
+		   "the slant round-trips through name and object")
+		(font-layer-gui-skip "slant round-trip: no italic family to test")))
+
+	    (cnfonts-gui-check
+	     '(let ((size (font-size
+			   (font-layer-gui-roundtrip
+			    (make-font :family family :size "14pt") device))))
+		(and (numberp size) (< (abs (- size 14)) 0.5)))
+	     "a size string lowers to points")
+
+	    (cnfonts-gui-check
+	     '(null (try-font-name "definitely-not-a-font" device))
+	     "try-font-name rejects a font that does not exist")
+
+	    (cnfonts-gui-check
+	     '(try-font-name
+	       (font-create-name (make-font :family family :size 14) device) device)
+	     "try-font-name accepts the name producer's own output")
+
+	    (let ((face (make-face 'font-layer-gui-face)))
+	      (make-face-family face family)
 	      (cnfonts-gui-check
-	       '(font-italic-p
-		 (font-layer-gui-roundtrip
-		  (let ((font (make-font :family slant-family :size 14)))
-		    (set-font-italic-p font t)
-		    font)
-		  device))
-	       "the slant round-trips through name and object")
-	    (font-layer-gui-skip "slant round-trip: no italic family to test")))
+	       '(equal (list family)
+		       (font-family (font-create-object (face-font-name face device)
+							device)))
+	       "make-face-family changes the rendered font's family"))
 
-	(cnfonts-gui-check
-	 '(let ((size (font-size
-		       (font-layer-gui-roundtrip
-			(make-font :family family :size "14pt") device))))
-	    (and (numberp size) (< (abs (- size 14)) 0.5)))
-	 "a size string lowers to points")
+	    (let ((cjk (or (car (member "Noto Sans CJK SC" families))
+			   (car (member-if #'(lambda (f)
+					       (string-match "CJK\\|AR PL\\|Baekmuk\\|WenQuanYi" f))
+					   families)))))
+	      (if (and cjk (find-charset 'chinese-gb2312))
+		  (let ((face (make-face 'font-layer-gui-tagged-face)))
+		    (set-face-font face (format "%s-14" family) device)
+		    (set-face-font face (format "%s-14" cjk) device
+				   '(two-dimensional final))
+		    (cnfonts-gui-check
+		     '(equal (list cjk)
+			     (font-family
+			      (font-create-object
+			       (face-font-name face device 'chinese-gb2312)
+			       device)))
+		     "per-charset selection still routes through a tag-set")
+		    (cnfonts-gui-check
+		     '(equal (list family)
+			     (font-family
+			      (font-create-object
+			       (face-font-name face device 'ascii)
+			       device)))
+		     "the plain font serves charsets no tag selects"))
+		(font-layer-gui-skip
+		 "per-charset selection: needs a CJK family and chinese-gb2312"))))
 
-	(cnfonts-gui-check
-	 '(null (try-font-name "definitely-not-a-font" device))
-	 "try-font-name rejects a font that does not exist")
-
-	(cnfonts-gui-check
-	 '(try-font-name
-	   (font-create-name (make-font :family family :size 14) device) device)
-	 "try-font-name accepts the name producer's own output")
-
-	(let ((face (make-face 'font-layer-gui-face)))
-	  (make-face-family face family)
+	;; Core-X build: every existing behaviour must be unchanged.
+	(progn
 	  (cnfonts-gui-check
-	   '(equal (list family)
-		   (font-family (font-create-object (face-font-name face device)
-						    device)))
-	   "make-face-family changes the rendered font's family"))
+	   '(every #'(lambda (name) (eq ?- (aref name 0))) names)
+	   "font-list returns XLFDs on a core-X build")
+	  (cnfonts-gui-check
+	   '(null (try-font-name "definitely-not-a-font" device))
+	   "try-font-name is a real existence check on a core-X build")))))
 
-	(let ((cjk (or (car (member "Noto Sans CJK SC" families))
-		       (car (member-if #'(lambda (f)
-					   (string-match "CJK\\|AR PL\\|Baekmuk\\|WenQuanYi" f))
-				       families)))))
-	  (if (and cjk (find-charset 'chinese-gb2312))
-	      (let ((face (make-face 'font-layer-gui-tagged-face)))
-		(set-face-font face (format "%s-14" family) device)
-		(set-face-font face (format "%s-14" cjk) device
-			       '(two-dimensional final))
-		(cnfonts-gui-check
-		 '(equal (list cjk)
-			 (font-family
-			  (font-create-object
-			   (face-font-name face device 'chinese-gb2312)
-			   device)))
-		 "per-charset selection still routes through a tag-set")
-		(cnfonts-gui-check
-		 '(equal (list family)
-			 (font-family
-			  (font-create-object
-			   (face-font-name face device 'ascii)
-			   device)))
-		 "the plain font serves charsets no tag selects"))
-	    (font-layer-gui-skip
-	     "per-charset selection: needs a CJK family and chinese-gb2312"))))
-
-    ;; Core-X build: every existing behaviour must be unchanged.
-    (progn
-    (cnfonts-gui-check
-       '(every #'(lambda (name) (eq ?- (aref name 0))) names)
-       "font-list returns XLFDs on a core-X build")
-    (cnfonts-gui-check
-       '(null (try-font-name "definitely-not-a-font" device))
-       "try-font-name is a real existence check on a core-X build"))))
+   (t
+    (font-layer-gui-skip "font layer facts are only defined for x and gtk devices"))))
 
 (princ (format "%d checks, %d failures\n"
 	       cnfonts-gui-checks cnfonts-gui-failures))

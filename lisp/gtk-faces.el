@@ -321,7 +321,7 @@ If it fails, return nil."
 
 (defun gtk-choose-font ()
   (interactive)
-  (require 'x-font-menu)
+  (require 'gtk-font-menu)
   (require 'font)
   (let ((locale (if font-menu-this-frame-only-p
 		    (selected-frame)
