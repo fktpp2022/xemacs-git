@@ -120,7 +120,7 @@ count_hyphens (const Ibyte *str, Bytecount length, Ibyte **last_hyphen)
 }
 
 static int
-XFUN (font_spec_matches_charset) (struct device * USED_IF_XFT (d),
+XFUN (font_spec_matches_charset) (struct device *d,
 				  Lisp_Object charset,
 				  const Ibyte *nonreloc, Lisp_Object reloc,
 				  Bytecount offset, Bytecount length,
@@ -138,6 +138,15 @@ XFUN (font_spec_matches_charset) (struct device * USED_IF_XFT (d),
     the_nonreloc = XSTRING_DATA (reloc);
   fixup_internal_substring (nonreloc, reloc, offset, &the_length);
   the_nonreloc += offset;
+
+#ifdef THIS_IS_GTK
+  /* Pango descriptions carry no XLFD registry suffix, so the shared
+     X-shaped registry matcher can never say yes to a non-ASCII charset on a
+     GTK device.  Answer STAGE_INITIAL with the same PangoCoverage test
+     gtk_find_charset_font uses, and STAGE_FINAL unconditionally. */
+  return gtk_font_spec_matches_charset_coverage (d, charset, the_nonreloc,
+						 the_length, stage);
+#endif
 
 #ifdef XEMACS_USE_XFT
   if (stage == STAGE_FINAL)

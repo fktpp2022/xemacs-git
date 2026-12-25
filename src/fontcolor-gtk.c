@@ -444,6 +444,76 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
   return result;
 }
 
+/* These helpers are referenced by the GTK flavor of
+   `font_spec_matches_charset' in fontcolor-xlike-inc.c, included below,
+   so they must be defined first. */
+
+static int
+gtk_font_covers_charset (PangoFont *pf, Lisp_Object charset)
+{
+  /* ponytail: coverage here means "the font has a glyph for these
+     codepoints", which does not depend on the language, so the interned
+     constant answers instead of asking what language is selected. */
+  PangoLanguage *lang = pango_language_from_string ("en");
+  PangoCoverage *coverage = pango_font_get_coverage (pf, lang);
+
+  if (!coverage)
+    return 0;
+
+  int l1, l2, h1, h2;
+  get_charset_limits (charset, &l1, &l2, &h1, &h2);
+  int covered = 1;
+  for (int i = l1; i <= h1 && covered; i++)
+    for (int j = l2; j <= h2 && covered; j++)
+      {
+        int ucode = charset_codepoint_to_unicode (charset, i, j, CONVERR_FAIL);
+        if (ucode >= 0 && !(ucode < 0x20 || (ucode >= 0x7f && ucode < 0xa0)))
+          {
+            if (pango_coverage_get (coverage, ucode) == PANGO_COVERAGE_NONE)
+              covered = 0;
+          }
+      }
+
+  g_object_unref (coverage);
+  return covered;
+}
+
+static int
+gtk_font_spec_matches_charset_coverage (struct device *d, Lisp_Object charset,
+					const Ibyte *the_nonreloc,
+					Bytecount the_length,
+					enum font_specifier_matchspec_stages stage)
+{
+  PangoFontDescription *pfd;
+  PangoFont *pf;
+  int covered;
+
+  if (stage == STAGE_FINAL || NILP (charset))
+    return 1;
+  assert (stage == STAGE_INITIAL);
+
+  /* font_description_from_string() wants a NUL-terminated UTF-8 name. */
+  {
+    Ibyte *name = xnew_array (Ibyte, the_length + 1);
+    memcpy (name, the_nonreloc, (size_t) the_length);
+    name[the_length] = '\0';
+    pfd = font_description_from_string ((char *) name);
+    xfree (name);
+  }
+  if (!pfd)
+    return 0;
+
+  pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
+				 DEVICE_GTK_CONTEXT (d), pfd);
+  pango_font_description_free (pfd);
+  if (!pf)
+    return 0;
+
+  covered = gtk_font_covers_charset (pf, charset);
+  g_object_unref (pf);
+  return covered;
+}
+
 /* Include the charset support, shared, for the moment, with X11.  */
 #define THIS_IS_GTK
 #include "fontcolor-xlike-inc.c"
@@ -451,12 +521,40 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
 /* find a font spec that matches font spec FONT and also matches
    (the registry of) CHARSET. */
 static Lisp_Object
-gtk_find_charset_font (Lisp_Object UNUSED (device), Lisp_Object font,
-                       Lisp_Object UNUSED (charset),
-                       enum font_specifier_matchspec_stages UNUSED (stage))
+gtk_find_charset_font (Lisp_Object device, Lisp_Object font,
+                       Lisp_Object charset,
+                       enum font_specifier_matchspec_stages stage)
 {
-  /* Pango doesn't understand charset.  Maybe PangoCoverage? */
-  return font;
+  if (stage == STAGE_FINAL)
+    return font;
+  assert (stage == STAGE_INITIAL);
+
+  CHECK_STRING (font);
+  CHECK_CHARSET (charset);
+
+  struct device *d = XDEVICE (device);
+  Extbyte *extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
+  PangoFontDescription *pfd = font_description_from_string (extname);
+  if (!pfd)
+    return Qnil;
+
+  PangoFont *pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
+                                           DEVICE_GTK_CONTEXT (d), pfd);
+  pango_font_description_free (pfd);
+  if (!pf)
+    return Qnil;
+
+  int covered = gtk_font_covers_charset (pf, charset);
+  g_object_unref (pf);
+
+  /* ponytail: no installed font covers CHARSET at all.  We return Qnil, so
+     the specifier advances to the next stage (STAGE_FINAL, which accepts
+     unconditionally and lets Pango's own per-character fallback supply
+     missing glyphs at draw time) rather than crashing or inventing a font.
+     Upgrade path: enumerate pango_font_map_list_families() and pick a
+     covering family for the charset, once a family-discovery API is
+     exposed to Lisp. */
+  return covered ? font : Qnil;
 }
 
 DEFUN ("gtk-set-font-weight", Fgtk_set_font_weight, 2, 3, 0, /*
