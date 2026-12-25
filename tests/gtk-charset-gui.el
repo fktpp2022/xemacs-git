@@ -60,7 +60,7 @@ name (the face is the last space-separated word)."
 	       (mapcar #'(lambda (name)
 			    (let ((i (string-match " [^ ]*$" name)))
 			      (and i (substring name 0 i))))
-		       (font-list "*" device)))))
+		       (font-list "*" device))))
 	(result nil))
     (dolist (family families)
       (when (and (null result)
