@@ -134,5 +134,10 @@ void set_face_boolean_attached_to (Lisp_Object obj, Lisp_Object face,
 void set_face_background_placement_attached_to (Lisp_Object obj,
 						Lisp_Object face);
 
+/* Codepoint font overrides consulted before charset coverage.  The
+   per-character fallback (redisplay-x.c) reads this. Defined in
+   fontcolor.c. */
+extern Lisp_Object Vxft_font_overrides;
+extern Lisp_Object xft_font_override_for (unsigned int ucs4);
 
 #endif /* INCLUDED_fontcolor_h_ */

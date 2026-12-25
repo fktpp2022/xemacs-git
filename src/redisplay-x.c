@@ -34,6 +34,7 @@ int x_interline_space; /* #### this needs to be implemented, but per-font */
 
 #ifdef XEMACS_USE_XFT
 #include "font-mgr.h"
+#include "fontcolor.h"
 #endif
 
 GC x_get_gc (struct frame *f, Lisp_Object font, Lisp_Object fg,
