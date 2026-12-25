@@ -151,10 +151,17 @@ are only hints."
   (let* ((weight-keyword (and weight
 			      (cdr (assoc (downcase weight)
 					  gtk-font-parse-weight-mappings))))
+	 ;; The size must keep its unit all the way to `gtk-font-create-name':
+	 ;; the font layer reads a unit-less size as pixels, so a point size
+	 ;; written as a bare number came back as its pixel twin and every
+	 ;; face the menu rewrote shrank.
+	 (size (and size (if (numberp size)
+			     (concat (int-to-string size) "pt")
+			   size)))
 	 (font (make-font :family family
 			  :weight (and (not (eq weight-keyword :normal))
 				       weight-keyword)
-			  :size (and size (int-to-string size)))))
+			  :size size)))
     (when (equal slant "Italic")
       (set-font-italic-p font t))
     (when (equal slant "Oblique")
