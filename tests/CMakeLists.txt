@@ -138,10 +138,12 @@ set_tests_properties(config-options-truthful PROPERTIES
 
 # #266 build gate: the binary must report the GTK font backend exactly as
 # this configure said it was built.  The three probes (featurep 'gtk, the
-# gtk-make-font-bold frobber, the gtk-fallback-font-name variable) only ever
-# link in a HAVE_GTK build, so on a GTK build the answer is "available" and
-# on a default build it is "unavailable" — the expected string is computed
-# from HAVE_GTK, the feature-echo shape used by config-options-truthful.
+# gtk-set-font-weight primitive, the gtk-fallback-font-name variable) only
+# ever link in a HAVE_GTK build, so on a GTK build the answer is "available"
+# and on a default build it is "unavailable" — the expected string is
+# computed from HAVE_GTK, the feature-echo shape used by
+# config-options-truthful.  The probe is a C primitive, not one of the
+# frobbers lisp/gtk-faces.el defines in Lisp.
 if(HAVE_GTK)
   set(EXPECTED_GTK_FONTS "GTK font backend: available")
 else()
@@ -150,7 +152,7 @@ endif()
 add_test(
   NAME gtk-font-backend-gate
   COMMAND "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
-    -batch -eval "(princ (format \"GTK font backend: %s\\n\" (if (and (featurep 'gtk) (fboundp 'gtk-make-font-bold) (boundp 'gtk-fallback-font-name)) \"available\" \"unavailable\")))"
+    -batch -eval "(princ (format \"GTK font backend: %s\\n\" (if (and (featurep 'gtk) (fboundp 'gtk-set-font-weight) (boundp 'gtk-fallback-font-name)) \"available\" \"unavailable\")))"
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 set_tests_properties(gtk-font-backend-gate PROPERTIES

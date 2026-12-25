@@ -96,11 +96,12 @@
 
 ;;; The frobbers work on Pango font descriptions, not XLFD fields: they
 ;;; spell the family, weight, slant and size the way Pango writes them
-;;; (see `gtk-font-create-name' in font.el).  These Lisp definitions
-;;; intentionally override the C primitives of the same name in
-;;; src/fontcolor-gtk.c: those set a fixed weight or slant on the parsed
-;;; description and always return a string, so they never move on to the
-;;; next candidate when the first one is rejected.
+;;; (see `gtk-font-create-name' in font.el).  These are the only
+;;; definitions of the frobbers: the C primitives of the same name in
+;;; src/fontcolor-gtk.c are gone, because they set a fixed weight or
+;;; slant on the parsed description and always returned a string, so
+;;; they never moved on to the next candidate when the first one was
+;;; rejected.  A copy nobody can reach is worse than no copy at all.
 (defun gtk-frob-font-weight (font which &optional device)
   "Return FONT, a Pango font description, with the weight word WHICH.
 WHICH is one of the weight words of `gtk-font-weight-mappings', for
