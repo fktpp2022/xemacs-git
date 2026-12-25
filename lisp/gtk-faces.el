@@ -45,9 +45,6 @@
  (unless (valid-device-type-p 'gtk)
    '(gtk-major-version gtk-fallback-font-name)))
 
-(autoload 'x-font-xlfd-font-name-p "x-faces")
-(autoload 'x-font-size "x-faces")
-
 (eval-when-compile
   (defmacro gtk-style-munge-face (face attribute value)
     (let ((func (intern (format "face-%s" (eval attribute)))))
@@ -95,149 +92,6 @@
 
 (defun gtk-init-global-faces ()
   )
-
-
-;;; Lots of this stolen from x-faces.el - I'm not sure if this will
-;;; require a rewrite for win32 or not?
-(defconst gtk-font-regexp nil)
-(defconst gtk-font-regexp-head nil)
-(defconst gtk-font-regexp-head-2 nil)
-(defconst gtk-font-regexp-weight nil)
-(defconst gtk-font-regexp-slant nil)
-(defconst gtk-font-regexp-pixel nil)
-(defconst gtk-font-regexp-point nil)
-(defconst gtk-font-regexp-foundry-and-family nil)
-(defconst gtk-font-regexp-registry-and-encoding nil)
-(defconst gtk-font-regexp-spacing nil)
-
-;;; Regexps matching font names in "Host Portable Character Representation."
-;;;
-(let ((- 		"[-?]")
-      (foundry		"[^-]*")
-      (family 		"[^-]*")
-      (weight		"\\(bold\\|demibold\\|medium\\|black\\)")	; 1
-;     (weight\?		"\\(\\*\\|bold\\|demibold\\|medium\\|\\)")	; 1
-      (weight\?		"\\([^-]*\\)")					; 1
-      (slant		"\\([ior]\\)")					; 2
-;     (slant\?		"\\([ior?*]?\\)")				; 2
-      (slant\?		"\\([^-]?\\)")					; 2
-;     (swidth		"\\(\\*\\|normal\\|semicondensed\\|\\)")	; 3
-      (swidth		"\\([^-]*\\)")					; 3
-;     (adstyle		"\\(\\*\\|sans\\|\\)")				; 4
-      (adstyle		"\\([^-]*\\)")					; 4
-      (pixelsize	"\\(\\*\\|[0-9]+\\)")				; 5
-      (pointsize	"\\(\\*\\|0\\|[0-9][0-9]+\\)")			; 6
-;      (resx		"\\(\\*\\|[0-9][0-9]+\\)")			; 7
-;      (resy		"\\(\\*\\|[0-9][0-9]+\\)")			; 8
-      (resx		"\\([*0]\\|[0-9][0-9]+\\)")			; 7
-      (resy		"\\([*0]\\|[0-9][0-9]+\\)")			; 8
-      (spacing		"[cmp?*]")
-      (avgwidth		"\\(\\*\\|[0-9]+\\)")				; 9
-      (registry		"[^-]*") ; some fonts have omitted registries
-;      (encoding	".+")		; note that encoding may contain "-"...
-      (encoding	"[^-]+")		; false!
-      )
-  (setq gtk-font-regexp
-	(concat "\\`\\*?[-?*]"
-		foundry - family - weight\? - slant\? - swidth - adstyle -
-		pixelsize - pointsize - resx - resy - spacing - avgwidth -
-		registry - encoding "\\'"
-		))
-  (setq gtk-font-regexp-head
-	(concat "\\`[-?*]" foundry - family - weight\? - slant\?
-		"\\([-*?]\\|\\'\\)"))
-  (setq gtk-font-regexp-head-2
-	(concat "\\`[-?*]" foundry - family - weight\? - slant\?
-		- swidth - adstyle - pixelsize - pointsize
-		"\\([-*?]\\|\\'\\)"))
-  (setq gtk-font-regexp-slant (concat - slant -))
-  (setq gtk-font-regexp-weight (concat - weight -))
-  ;; if we can't match any of the more specific regexps (unfortunate) then
-  ;; look for digits; assume 2+ digits is 10ths of points, and 1-2 digits
-  ;; is pixels.  Bogus as hell.
-  (setq gtk-font-regexp-pixel "[-?*]\\([0-9][0-9]?\\)[-?*]")
-  (setq gtk-font-regexp-point "[-?*]\\([0-9][0-9]+\\)[-?*]")
-  ;; the following two are used by x-font-menu.el.
-  (setq gtk-font-regexp-foundry-and-family
-	(concat "\\`[-?*]" foundry - "\\(" family "\\)" -))
-  (setq gtk-font-regexp-registry-and-encoding
-	(concat - "\\(" registry "\\)" - "\\(" encoding "\\)\\'"))
-  (setq gtk-font-regexp-spacing
-	(concat - "\\(" spacing "\\)" - avgwidth
-		- registry - encoding "\\'"))
-  )
-
-(defconst gtk-font-weights
-  '(("thin")
-    ("ultralight")
-    ("light" . "light")
-    ("book")
-    ("normal")
-    ("medium" . "medium")
-    ("semibold" . "demibold")
-    ("bold" . "bold")
-    ("ultrabold")
-    ("heavy" . "black")
-    ("ultraheavy"))
-  "list of gtk font weight names and XLFD equivalents.")
-
-(defconst gtk-font-slants
-  '("Normal" "Italic" "Oblique")
-  "List of Gtk slant names")
-
-;; (defvaralias 'x-font-regexp 'gtk-font-regexp)
-;; (defvaralias 'x-font-regexp-head 'gtk-font-regexp-head)
-;; (defvaralias 'x-font-regexp-head-2 'gtk-font-regexp-head-2)
-;; (defvaralias 'x-font-regexp-weight 'gtk-font-regexp-weight)
-;; (defvaralias 'x-font-regexp-slant 'gtk-font-regexp-slant)
-;; (defvaralias 'x-font-regexp-pixel 'gtk-font-regexp-pixel)
-;; (defvaralias 'x-font-regexp-point 'gtk-font-regexp-point)
-;; (defvaralias 'x-font-regexp-foundry-and-family 'gtk-font-regexp-foundry-and-family)
-;; (defvaralias 'x-font-regexp-registry-and-encoding 'gtk-font-regexp-registry-and-encoding)
-;; (defvaralias 'x-font-regexp-spacing 'gtk-font-regexp-spacing)
-
-
-(defun gtk-convert-font-from-xlfd (font)
-  (if (not (x-font-xlfd-font-name-p font))
-      font
-    (let (family
-          (weight (match-string 1 font))
-          (slant (match-string 2 font))
-          (size (x-font-size font)))
-      (defvar x-font-regexp-foundry-and-family)
-      (if (string-match x-font-regexp-foundry-and-family font)
-          (setq family (capitalize (match-string 1 font)))
-        (setq family gtk-fallback-font-name))
-      (concat family " "
-              (gtk-convert-font-weight-from-xlfd weight) " "
-              (gtk-convert-font-slant-from-xlfd slant) " "
-              (number-to-string
-               (gtk-convert-font-size-from-xlfd size))))))
-
-(defun gtk-convert-font-weight-from-xlfd (xlfd-weight)
-  (if (null xlfd-weight)
-      ""
-    (let* ((weight (downcase xlfd-weight))
-           (equiv (rassoc weight gtk-font-weights)))
-      (if (null equiv)
-          ""
-        (capitalize (car equiv))))))
-
-(defun gtk-convert-font-slant-from-xlfd (xlfd-slant)
-  (if (null xlfd-slant)
-      ""
-    (let ((slant (downcase xlfd-slant)))
-      (cond
-       ((equal slant "r") "Normal")
-       ((equal slant "i") "Italic")
-       ((equal slant "o") "Oblique")
-       (t "")))))
-
-(defun gtk-convert-font-size-from-xlfd (size)
-  ;; More than 80 point can't be displayed!
-  (if (>= size 80 )
-      (/ size 10)
-    size))
 
 
 ;;; The frobbers work on Pango font descriptions, not XLFD fields: they
