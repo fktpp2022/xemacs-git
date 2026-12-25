@@ -273,6 +273,8 @@ gtk_initialize_font_instance (struct Lisp_Font_Instance *f,
   
   pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
 				 DEVICE_GTK_CONTEXT (d), pfd);
+  /* The language is Pango's own interned pointer -- a boxed type it owns
+     and caches -- so it is ours to use and not to free. */
   pfm = pango_font_get_metrics (pf, pango_language_from_string ("en"));
   pfd = pango_font_describe (pf);
   nm = pango_font_description_to_string (pfd);
@@ -448,12 +450,30 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
    `font_spec_matches_charset' in fontcolor-xlike-inc.c, included below,
    so they must be defined first. */
 
+/* A NUL-terminated copy of the internal bytes [NONRELOC, NONRELOC +
+   LENGTH) for Pango, whose parsers take C strings.  Both callers hand
+   over the face font's name in the internal representation -- a whole
+   Lisp string, or a run of one -- and that representation is UTF-8
+   (ADR 0006), so the copy is already the UTF-8 name.  The caller frees
+   it. */
+static char *
+pango_font_name_from_internal (const Ibyte *nonreloc, Bytecount length)
+{
+  char *name = xnew_array (char, (size_t) length + 1);
+  memcpy (name, nonreloc, (size_t) length);
+  name[length] = '\0';
+  return name;
+}
+
 static int
 gtk_font_covers_charset (PangoFont *pf, Lisp_Object charset)
 {
   /* ponytail: coverage here means "the font has a glyph for these
      codepoints", which does not depend on the language, so the interned
-     constant answers instead of asking what language is selected. */
+     constant answers instead of asking what language is selected.
+     PangoLanguage is a boxed type Pango owns and interns, so the
+     pointer is ours to use and not to free -- g_object_unref on it
+     crashes, and there is no reference to release. */
   PangoLanguage *lang = pango_language_from_string ("en");
   PangoCoverage *coverage = pango_font_get_coverage (pf, lang);
 
@@ -494,10 +514,8 @@ gtk_font_spec_matches_charset_coverage (struct device *d, Lisp_Object charset,
 
   /* font_description_from_string() wants a NUL-terminated UTF-8 name. */
   {
-    Ibyte *name = xnew_array (Ibyte, the_length + 1);
-    memcpy (name, the_nonreloc, (size_t) the_length);
-    name[the_length] = '\0';
-    pfd = font_description_from_string ((char *) name);
+    char *name = pango_font_name_from_internal (the_nonreloc, the_length);
+    pfd = font_description_from_string (name);
     xfree (name);
   }
   if (!pfd)
@@ -533,8 +551,10 @@ gtk_find_charset_font (Lisp_Object device, Lisp_Object font,
   CHECK_CHARSET (charset);
 
   struct device *d = XDEVICE (device);
-  Extbyte *extname = LISP_STRING_TO_EXTERNAL (font, Qutf_8);
-  PangoFontDescription *pfd = font_description_from_string (extname);
+  char *name = pango_font_name_from_internal (XSTRING_DATA (font),
+					      XSTRING_LENGTH (font));
+  PangoFontDescription *pfd = font_description_from_string (name);
+  xfree (name);
   if (!pfd)
     return Qnil;
 
