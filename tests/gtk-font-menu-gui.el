@@ -79,7 +79,7 @@
 		(family (or (car (member "DejaVu Sans" families))
 			    (car families)))
 		(idx (and family (position family families :test 'equal)))
-		(item (and idx (aref (aref dcache 1) idx))))
+		(item (and idx (elt (aref dcache 1) idx))))
 	   (if (null item)
 	       (princ "SKIP: no selectable family to apply\n")
 	     (eval (aref item 1))
