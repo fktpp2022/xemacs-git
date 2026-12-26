@@ -1514,27 +1514,6 @@ of the child's exit status, standard output, and standard error."
 
 ;;; Install progress and cancellation
 
-(defun elpa-tests-message-p (message-list regexp)
-  "Return non-nil if any message in MESSAGE-LIST matches REGEXP."
-  (let ((found nil))
-    (dolist (message message-list)
-      (when (and (null found) (string-match regexp message))
-        (setq found t)))
-    found))
-
-(defmacro elpa-tests-with-messages (var &rest body)
-  "Record the `message' calls in BODY into the list bound to VAR.
-`Check-Message' cannot be used here: the harness's defadvice wrapper does
-not catch the `message' calls a compiled `elpa.el' makes, so `message' is
-shadowed with `fset' instead.  VAR must be initialized to nil by the
-caller, since it is read after this form returns."
-  `(let ((elpa-tests-message-orig (symbol-function 'message)))
-     (fset 'message (lambda (&rest elpa-tests-message-args)
-                      (push (apply #'format elpa-tests-message-args) ,var)))
-     (unwind-protect
-         (progn ,@body)
-       (fset 'message elpa-tests-message-orig))))
-
 ;; An install must announce each phase, so a startup-driven install is not a
 ;; silent wait.  The fixture is a local archive, so the HTTP-only
 ;; "fetching index"/"downloading" messages are not expected here.
@@ -1542,20 +1521,23 @@ caller, since it is read after this form returns."
   (let ((elpa-archives (list (cons "fixture-progress" (elpa-tests-fixture))))
         (messages nil))
     (Assert (= 2 (elpa-refresh-contents)))
-    (elpa-tests-with-messages messages
-      (Assert (eq 'queue (elpa-install "queue"))
-              "the install resolves queue by name"))
-    (Assert (elpa-tests-message-p messages
-                                  (regexp-quote "ELPA: installing queue 0.2"))
+    (setq messages
+          (test-harness-with-messages
+            (Assert (eq 'queue (elpa-install "queue"))
+                    "the install resolves queue by name")))
+    (Assert (test-harness-message-matches-p
+             messages (regexp-quote "ELPA: installing queue 0.2"))
             "the install announces the build it is staging")
-    (Assert (elpa-tests-message-p messages
-                                 (regexp-quote "ELPA: installed queue 0.2"))
+    (Assert (test-harness-message-matches-p
+             messages (regexp-quote "ELPA: installed queue 0.2"))
             "a finished install announces the published build")))
 
 ;; A C-g during an install cancels it: `elpa-install' reports the cancel and
 ;; returns nil instead of unwinding the whole calling form (the init file when
 ;; started from `use-package' :ensure).  The quit is injected at the staging
-;; step, where a keyboard quit would land.
+;; step; a real C-g arrives as an input event, which `sleep-for' does not
+;; process, so this pins the `condition-case' contract rather than the
+;; delivery of the key event.
 (elpa-tests-with-temp-user-dir
   (let ((orig (symbol-function 'elpa--stage-tar))
         (elpa-archives (list (cons "fixture-cancel" (elpa-tests-fixture))))
@@ -1564,12 +1546,12 @@ caller, since it is read after this form returns."
     (unwind-protect
         (progn
           (Assert (= 2 (elpa-refresh-contents)))
-          (elpa-tests-with-messages messages
-            (Assert (null (elpa-install "queue"))
-                    "a quit cancels the install and returns nil"))
-          (Assert (elpa-tests-message-p messages
-                                        (regexp-quote
-                                         "ELPA: install of queue canceled"))
+          (setq messages
+                (test-harness-with-messages
+                  (Assert (null (elpa-install "queue"))
+                          "a quit cancels the install and returns nil")))
+          (Assert (test-harness-message-matches-p
+                   messages (regexp-quote "ELPA: install of queue canceled"))
                   "a canceled install is reported")
           (Assert (not (elpa-installed-p "queue"))
                   "a canceled install publishes nothing")

@@ -250,7 +250,14 @@
                   "(provide 'warn)\n"))
         (Assert (let ((noninteractive nil))
                   (byte-compile-file file)))
-        (Assert (file-exists-p elc)))
+        (Assert (file-exists-p elc))
+        ;; The warning must reach the log, so that this test keeps
+        ;; exercising the fill path even where `constrain-to-field' exists.
+        (Assert (and (get-buffer "*Compile-Log*")
+                      (with-current-buffer "*Compile-Log*"
+                        (goto-char (point-max))
+                        (search-backward "no-such-function" nil t)))
+                "the warning is logged into *Compile-Log*"))
     (when (file-exists-p elc) (delete-file elc))
     (when (file-exists-p file) (delete-file file))
     (delete-directory dir)))

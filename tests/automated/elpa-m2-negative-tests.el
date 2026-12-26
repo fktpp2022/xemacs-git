@@ -252,19 +252,7 @@ Return the directory that holds `melpa/' and `gnu/'."
 
 (defun elpa-m2-negative-tests-collect-messages (thunk)
   "Call THUNK and return the messages it emitted as one string."
-  (let ((messages "")
-        (original (symbol-function 'message)))
-    (unwind-protect
-        (progn
-          (fset 'message
-                (lambda (format-string &rest args)
-                  (setq messages
-                        (concat messages (apply 'format format-string args)
-                                "\n"))
-                  nil))
-          (funcall thunk))
-      (fset 'message original))
-    messages))
+  (mapconcat 'identity (test-harness-with-messages (funcall thunk)) "\n"))
 
 (defun elpa-m2-negative-tests-count-matches (regexp string)
   "Return the number of non-overlapping matches of REGEXP in STRING."

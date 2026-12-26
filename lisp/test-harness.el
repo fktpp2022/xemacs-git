@@ -532,6 +532,32 @@ is used in a loop."
 			  (incf missing-message-failures)))))
 	      (ad-unadvise 'message)))))
 
+      ;; Capture the `message' calls BODY makes; return them as a list of
+      ;; formatted strings.  `Check-Message' cannot do this for compiled
+      ;; code: its defadvice wrapper does not catch the `message' calls a
+      ;; byte-compiled library makes, so `message' is shadowed with `fset'.
+      (defmacro test-harness-with-messages (&rest body)
+	`(let ((test-harness-messages nil)
+	       (test-harness-message-orig (symbol-function 'message)))
+	   (unwind-protect
+	       (progn
+		 (fset 'message
+		       (lambda (&rest test-harness-message-args)
+			 (push (apply #'format test-harness-message-args)
+			       test-harness-messages)
+			 nil))
+		 ,@body)
+	     (fset 'message test-harness-message-orig))
+	   (nreverse test-harness-messages)))
+
+      (defun test-harness-message-matches-p (messages regexp)
+	"Return non-nil if some message in MESSAGES matches REGEXP."
+	(let ((found nil))
+	  (dolist (message messages)
+	    (when (and (null found) (string-match regexp message))
+	      (setq found t)))
+	  found))
+
       ;; #### Perhaps this should override `message' itself, too?
       (defmacro Silence-Message (&rest body)
 	`(flet ((append-message (&rest args) ())
