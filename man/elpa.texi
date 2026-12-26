@@ -241,7 +241,9 @@ downloading the artifact, staging the build, and publishing it---so a
 startup-driven install is not a silent wait.  A @kbd{C-g} during the
 install cancels it: the client announces the cancel, publishes
 nothing, removes the staging residue, and returns @code{nil} instead
-of unwinding the caller.
+of unwinding the caller.  A caller that goes on to require the package
+then reports its own error, so a cancelled @code{:ensure} install at
+startup surfaces as a load failure rather than as silence.
 
 Installing a newer build replaces the older one in place.  The client
 publishes the new content directory and only then deletes the old

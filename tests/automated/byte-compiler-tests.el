@@ -237,12 +237,18 @@
 ;; fills its log entry with `fill-paragraph', which calls
 ;; `forward-paragraph' and errors when `constrain-to-field' is unbound
 ;; (xemacs-base not installed); this aborted `elpa-install' from a startup
-;; init file before the package could be published.
+;; init file before the package could be published.  `constrain-to-field' is
+;; unbound for the compile, so the test exercises that path even on a machine
+;; where xemacs-base is installed.
 (let* ((dir (make-temp-file "xemacs-bytecomp-warn-" t))
        (file (expand-file-name "warn.el" dir))
-       (elc (expand-file-name "warn.elc" dir)))
+       (elc (expand-file-name "warn.elc" dir))
+       (constrain-to-field
+        (and (fboundp 'constrain-to-field)
+             (symbol-function 'constrain-to-field))))
   (unwind-protect
       (progn
+        (fmakunbound 'constrain-to-field)
         (with-temp-file file
           (insert ";;; warn.el --- test\n"
                   "(defun xemacs-bytecomp-warn-test ()\n"
@@ -258,6 +264,8 @@
                         (goto-char (point-max))
                         (search-backward "no-such-function" nil t)))
                 "the warning is logged into *Compile-Log*"))
+    (when constrain-to-field
+      (fset 'constrain-to-field constrain-to-field))
     (when (file-exists-p elc) (delete-file elc))
     (when (file-exists-p file) (delete-file file))
     (delete-directory dir)))
