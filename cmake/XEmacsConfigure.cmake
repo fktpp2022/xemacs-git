@@ -584,6 +584,19 @@ if(XEMACS_WITH_TLS)
   endif()
 endif()
 
+# Add the OpenSSL include directory to TARGET.  Both the core library and
+# the dynamic modules need it: the module sources include src/emodules.h,
+# which pulls in src/lstream.h -> src/tls.h -> <openssl/ssl.h> under
+# HAVE_OPENSSL, and src/lisp.h -> src/number.h -> src/number-openssl.h ->
+# <openssl/bn.h> under WITH_OPENSSL_BIGNUM.  Modules do not link
+# xemacs-core, so they cannot inherit its include directories; both call
+# this function so the condition lives in one place.
+function(xemacs_add_openssl_includes target scope)
+  if((HAVE_OPENSSL OR WITH_OPENSSL_BIGNUM) AND OPENSSL_INCLUDE_DIR)
+    target_include_directories(${target} ${scope} ${OPENSSL_INCLUDE_DIR})
+  endif()
+endfunction()
+
 # --- Database ---
 # HAVE_DATABASE is set only when a backend is actually found, so the build
 # summary and database.c stay truthful (autoconf degraded the same way).
