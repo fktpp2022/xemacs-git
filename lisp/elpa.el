@@ -217,6 +217,14 @@ artifact and content-directory names."
   "Return the HTTP(S) URL joining BASE and NAME with exactly one slash."
   (concat (if (string-match "/\\'" base) base (concat base "/")) name))
 
+(defconst elpa--await-tick-seconds 0.01
+  "How long `elpa--sync-await' sleeps between scheduler ticks.")
+
+(defconst elpa--await-redisplay-ticks 50
+  "How many ticks between redisplays during an awaited transfer.
+Each tick sleeps `elpa--await-tick-seconds', so this is about half a
+second.")
+
 (defun elpa--sync-await (thunk timeout-ms)
   "Evaluate THUNK in a fresh coroutine and return its value.
 THUNK runs inside a coroutine and evaluates `await' expressions.  The
@@ -238,11 +246,11 @@ HTTP transport from ordinary code, including in batch mode."
      nil)
     (while (and (not done) (< ticks max-ticks))
       (async-scheduler-tick)
-      (sleep-for 0.01)
+      (sleep-for elpa--await-tick-seconds)
       ;; `sleep-for' does not update the display, so progress messages
       ;; would stay invisible for the whole transfer.  Redisplay
       ;; periodically to show them.
-      (when (= 0 (% ticks 50))
+      (when (= 0 (% ticks elpa--await-redisplay-ticks))
 	(redisplay))
       (setq ticks (1+ ticks)))
     (unless done
@@ -495,7 +503,9 @@ the index currently advertises is installed.  NAME must be in
 `elpa-installable-packages', which is checked before the archive index
 is refreshed.  An older installed build is replaced by the new one;
 the new build is published before the old build is deleted.  Return
-NAME."
+NAME.  A C-g during the install cancels it: the cancel is announced,
+nothing is published, the staging residue is removed, and nil is
+returned instead of unwinding the caller."
   (interactive
    (list (intern (read-string "Package: "))))
   (let* ((name (elpa--package-symbol name))
@@ -506,21 +516,21 @@ NAME."
     (elpa--ensure-allowlisted name)
     (prog1
 	(condition-case nil
-	     (progn
-	       ;; Top-level installs keep milestone 1's refresh-before-install.
-	       (elpa-refresh-contents archive)
-	       (setq elpa--install-refreshed-archives
-		     (list (elpa--archive-name archive)))
-	       (elpa--install-1 name version archive))
-	   (quit
-	    ;; A C-g during an install cancels it rather than unwinding the
-	    ;; whole calling form (the init file when started from
-	    ;; `use-package' :ensure).  The staging tree is removed by
-	    ;; `elpa--install-artifact's unwind-protect.
-	    ;; shortcut: the transfer that was in flight keeps running until it
-	    ;; finishes; there is no coroutine-kill API yet.
-	    (message "ELPA: install of %s canceled" name)
-	    nil))
+	    (progn
+	      ;; Top-level installs keep milestone 1's refresh-before-install.
+	      (elpa-refresh-contents archive)
+	      (setq elpa--install-refreshed-archives
+		    (list (elpa--archive-name archive)))
+	      (elpa--install-1 name version archive))
+	  (quit
+	   ;; A C-g during an install cancels it rather than unwinding the
+	   ;; whole calling form (the init file when started from
+	   ;; `use-package' :ensure).  The staging tree is removed by
+	   ;; `elpa--install-artifact's unwind-protect.
+	   ;; shortcut: the transfer that was in flight keeps running until it
+	   ;; finishes; there is no coroutine-kill API yet.
+	   (message "ELPA: install of %s canceled" name)
+	   nil))
       (elpa--warn-emacs-summary))))
 
 (defun elpa--installed-at-least (name version)

@@ -236,6 +236,13 @@ given, the archive must still advertise exactly that version; a version
 the archive has pruned signals that the version is no longer available
 in that archive.  Returns @var{name} on success.
 
+The client announces each phase of an install---fetching the index,
+downloading the artifact, staging the build, and publishing it---so a
+startup-driven install is not a silent wait.  A @kbd{C-g} during the
+install cancels it: the client announces the cancel, publishes
+nothing, removes the staging residue, and returns @code{nil} instead
+of unwinding the caller.
+
 Installing a newer build replaces the older one in place.  The client
 publishes the new content directory and only then deletes the old
 build, so a failed replacement leaves the old build intact, and after a
@@ -784,7 +791,9 @@ using the forms fixed by the no-kit audit (for example,
 @code{(levenshtein-distance "kitten" "sitting")} must return
 @code{3}), and it covers the negative paths: allowlist rejection, an
 unavailable explicit version, path-traversal and symlink members, and a
-missing artifact.  Its last line is @code{elpa tests: passed}.
+missing artifact.  It also pins the install progress announcements and
+the cancellation of an install by @kbd{C-g}.  Its last line is
+@code{elpa tests: passed}.
 
 @item
 @code{elpa-m2-tests} (offline, runs by default): the milestone-2

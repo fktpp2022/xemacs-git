@@ -19,6 +19,12 @@ How the CMake build compiles and loads the `modules/*/*.c` dynamic modules.
 - CMake compiles modules with `HAVE_CONFIG_H`, `EMACS_MODULE`,
   `XEMACS_MODULE`, `xemacs`, and `emacs`, matching `ellcc`; the module macros
   in `src/emodules.h` depend on `EMACS_MODULE`.
+- With TLS enabled the module sources need the OpenSSL headers:
+  `src/emodules.h` pulls in `src/lstream.h` → `src/tls.h` →
+  `<openssl/ssl.h>`. Modules do not link `xemacs-core`, so they cannot
+  inherit its include directories; `xemacs_add_openssl_includes` in
+  `cmake/XEmacsConfigure.cmake` adds the path to both the core and the
+  module targets.
 
 ## Symbol export
 
