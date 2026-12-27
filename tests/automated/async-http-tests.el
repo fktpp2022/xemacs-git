@@ -490,4 +490,48 @@ accumulator; every in-flight body must survive it."
 ;; above exercises the same socket path and libcurl callback cadence, just
 ;; via the accumulator.
 
+
+;; Test: killing a coroutine suspended on a slow transfer aborts it.  The
+;; /slow endpoint delays its response by a second, so the transfer is in
+;; flight (destination file created, no result yet) when the coroutine is
+;; killed a moment after the request starts.  The kill must drop the
+;; connection, unlink the partial file, and leave a coroutine that never
+;; runs again.
+(let ((dest (make-temp-file "async-kill-"))
+      (done nil)
+      (coro nil))
+  ;; The destination file is created by the transfer itself, not here.
+  (delete-file dest)
+  (setq coro (async-spawn-coroutine
+	      (lambda (arg)
+		(await (http-get (format "http://127.0.0.1:%d/slow"
+					 async-http-test-port)
+				 :file dest))
+		(setq done t))
+	      nil))
+  (let ((ti 0))
+    (while (and (not (file-exists-p dest)) (< ti 600))
+      (async-scheduler-tick)
+      (sleep-for 0.01)
+      (setq ti (1+ ti))))
+  (Assert (file-exists-p dest) "the transfer is in flight")
+  (Assert (not done) "the transfer has not finished yet")
+  (Assert (async-kill-coroutine coro)
+	  "killing a suspended coroutine succeeds")
+  (Assert (not (file-exists-p dest))
+	  "an aborted download unlinks the partial file")
+  (Assert (null (async-kill-coroutine coro))
+	  "killing a dead coroutine is a no-op")
+  ;; Past the response delay: the killed coroutine must never resume.
+  (let ((ti 0))
+    (while (< ti 150)
+      (async-scheduler-tick)
+      (sleep-for 0.01)
+      (setq ti (1+ ti))))
+  (Assert (not done) "the killed coroutine never runs again")
+  (Assert (not (file-exists-p dest))
+	  "the aborted transfer never completes")
+  (Assert (async-coroutine-p coro)
+	  "the killed handle stays valid: dead coroutines wait in the graveyard"))
+
 (async-http-test-stop-server)

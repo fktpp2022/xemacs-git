@@ -16,6 +16,7 @@
 #ifdef HAVE_LIBCURL
 extern void async_http_tick (void);
 extern void async_http_mark_requests (void);
+extern void async_http_abort_for_coro (xemacs_coro *coro);
 #endif
 
 /* Debug logging macro — compiled out in release builds,
@@ -98,6 +99,7 @@ static int in_tick = 0;
 
 Lisp_Object Qasync_timeout;
 Lisp_Object Qasync_error;
+Lisp_Object Qasync_killed;
 
 /* Lisp variable: default stack size */
 static Fixnum Vasync_coroutine_stack_size;
@@ -995,9 +997,15 @@ async_scheduler_mark_gcpros (void)
             }
         }
     }
-  /* Also mark dead (graveyard) coroutines — their results must survive GC */
+  /* Also mark dead (graveyard) coroutines — their results and errors must
+     survive GC: a killed coroutine's error is set at kill time, and an
+     errored coroutine's datum lives on past its death until a joiner
+     re-signals it. */
   for (c = dead_coros; c; c = c->next)
-    kkcc_gc_stack_push_lisp_object_0 (c->result);
+    {
+      kkcc_gc_stack_push_lisp_object_0 (c->result);
+      kkcc_gc_stack_push_lisp_object_0 (c->error);
+    }
 }
 
 /* ---- Accessor for current coroutine (used by async-http.c) ---- */
@@ -1157,6 +1165,94 @@ Internal: return the error field of coroutine HANDLE, or nil.
   return c->error;
 }
 
+DEFUN ("async-kill-coroutine", Fasync_kill_coroutine, 1, 1, 0, /*
+Kill the coroutine HANDLE, an opaque handle from `async-spawn-coroutine'.
+The coroutine never runs again: a transfer it is suspended on is aborted,
+and its stack and saved state are freed.  A join waiter is resumed with the
+error `async-killed'; every monitor receives (:exit async-killed).  Return
+t if the coroutine was killed, nil if it is already dead, is the currently
+running coroutine (a coroutine cannot kill itself), or is suspended waiting
+to join another coroutine (kill that target instead, which resumes this
+waiter with `async-killed').
+*/
+       (handle))
+{
+  xemacs_coro *c;
+  if (!OPAQUE_PTRP (handle))
+    signal_error (Qasync_error, "not a coroutine handle", handle);
+  c = (xemacs_coro *) get_opaque_ptr (handle);
+
+  if (c == current_coro || c->state == CORO_DEAD)
+    return Qnil;
+
+  /* A joiner holds no back-pointer to the target it waits on; freeing it
+     would leave that target's join_waiter dangling.  Kill the target,
+     which resumes the joiner instead. */
+  if (c->wait_reason == WAIT_JOIN)
+    return Qnil;
+
+  /* Wake the joiner and the monitors while the coroutine is still in
+     all_coros: the allocations below (list1/list2, mailbox send) may GC,
+     and the dying coroutine must be markable through the whole of it.
+     A suspended coroutine has already unwound its bindings and detached
+     its condition handlers at yield, so nothing here is rooted by it. */
+  if (c->join_waiter)
+    {
+      coro_resume_with_error (c->join_waiter, list1 (Qasync_killed));
+      c->join_waiter = NULL;
+      async_schedule_wakeup_tick (1);
+    }
+
+  if (c->monitor_count)
+    {
+      Lisp_Object exit_msg = list2 (intern (":exit"), Qasync_killed);
+      int i;
+      for (i = 0; i < c->monitor_count; i++)
+	{
+	  xemacs_coro *watcher = c->monitor_list[i];
+	  if (watcher && watcher->state != CORO_DEAD)
+	    actor_send_internal (watcher, exit_msg);
+	}
+    }
+  if (c->monitor_list)
+    {
+      xfree (c->monitor_list);
+      c->monitor_list = NULL;
+    }
+  c->monitor_count = 0;
+
+#ifdef HAVE_LIBCURL
+  /* Abort a transfer the coroutine is suspended on: the connection is
+     dropped and a partial file destination is unlinked. */
+  async_http_abort_for_coro (c);
+#endif
+
+  /* The struct stays allocated, in the graveyard beside normally finished
+     coroutines: the handle it was passed through is a raw pointer, so
+     freeing it here would turn every later `async-kill-coroutine',
+     `async-coroutine-p' or `async--coro-result' call on the handle into a
+     use-after-free (and a double-free on a second kill).  Only the large
+     per-run state goes now -- the stack, the specpdl and the monitor list
+     -- which is what the kill exists to release; a later join frees the
+     rest, as it does for any dead coroutine. */
+  c->state = CORO_DEAD;
+  c->result = Qnil;
+  /* Marked by async_scheduler_mark_gcpros() for graveyard coroutines. */
+  c->error = list1 (Qasync_killed);
+  coro_list_remove (c);
+  c->next = dead_coros;
+  c->prev = NULL;
+  dead_coros = c;
+  xfree (c->coro_specpdl);
+  c->coro_specpdl = NULL;
+  if (c->stack)
+    {
+      xfree (c->stack);
+      c->stack = NULL;
+    }
+  return Qt;
+}
+
 DEFUN ("actor-spawn-internal", Factor_spawn_internal, 2, 3, 0, /*
 Internal: spawn an actor coroutine.  Returns opaque handle.
 */
@@ -1205,13 +1301,19 @@ Internal: suspend current coroutine until HANDLE's coroutine finishes.
     signal_error (Qasync_error, "actor-join called outside coroutine", Qnil);
   if (target->state == CORO_DEAD)
     {
-      /* Already in graveyard: remove and free */
+      /* Already in graveyard: remove and free.  A coroutine killed by
+         `async-kill-coroutine' carries `async-killed' in its error slot,
+         so a joiner learns about the kill instead of a stale nil result. */
       Lisp_Object res = target->result;
+      Lisp_Object err = target->error;
+      int killed = !NILP (err) && EQ (XCAR (err), Qasync_killed);
       coro_graveyard_remove (target);
       xfree (target->coro_specpdl);
       if (target->monitor_list)
         xfree (target->monitor_list);
       xfree (target);
+      if (killed)
+        Fsignal (XCAR (err), XCDR (err));
       return res;
     }
 
@@ -1252,11 +1354,13 @@ syms_of_async_scheduler (void)
 {
   DEFSYMBOL (Qasync_timeout);
   DEFSYMBOL (Qasync_error);
+  DEFSYMBOL (Qasync_killed);
   DEFSUBR (Fasync_spawn_coroutine);
   DEFSUBR (Fasync_scheduler_tick);
   DEFSUBR (Fasync_current_coroutine);
   DEFSUBR (Fasync_coroutine_yield);
   DEFSUBR (Fasync_coroutine_p);
+  DEFSUBR (Fasync_kill_coroutine);
   DEFSUBR (Fasync__coro_result);
   DEFSUBR (Fasync__coro_error);
   DEFSUBR (Factor_spawn_internal);

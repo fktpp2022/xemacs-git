@@ -235,24 +235,30 @@ the synchronous bridge that lets the install pipeline use the async
 HTTP transport from ordinary code, including in batch mode."
   (let ((max-ticks (+ 500 (/ timeout-ms 10)))
 	(ticks 0)
-	done result err)
-    (async-spawn-coroutine
-     (lambda (_arg)
-       (setq result
-	     (condition-case caught
-		 (funcall thunk)
-	       (t (setq err caught) nil))
-	     done t))
-     nil)
-    (while (and (not done) (< ticks max-ticks))
-      (async-scheduler-tick)
-      (sleep-for elpa--await-tick-seconds)
-      ;; `sleep-for' does not update the display, so progress messages
-      ;; would stay invisible for the whole transfer.  Redisplay
-      ;; periodically to show them.
-      (when (= 0 (% ticks elpa--await-redisplay-ticks))
-	(redisplay))
-      (setq ticks (1+ ticks)))
+	coro done result err)
+    (setq coro (async-spawn-coroutine
+		(lambda (_arg)
+		  (setq result
+			(condition-case caught
+			    (funcall thunk)
+			  (t (setq err caught) nil))
+			done t))
+		nil))
+    (unwind-protect
+	(while (and (not done) (< ticks max-ticks))
+	  (async-scheduler-tick)
+	  (sleep-for elpa--await-tick-seconds)
+	  ;; `sleep-for' does not update the display, so progress messages
+	  ;; would stay invisible for the whole transfer.  Redisplay
+	  ;; periodically to show them.
+	  (when (= 0 (% ticks elpa--await-redisplay-ticks))
+	    (redisplay))
+	  (setq ticks (1+ ticks)))
+      ;; Leaving the wait without the coroutine having finished (a C-g or
+      ;; the timeout) kills it, aborting the transfer it is suspended on
+      ;; so no download keeps running in the background.
+      (unless done
+	(async-kill-coroutine coro)))
     (unless done
       (error "ELPA asynchronous fetch did not complete within its timeout"))
     (when err
@@ -525,10 +531,10 @@ returned instead of unwinding the caller."
 	  (quit
 	   ;; A C-g during an install cancels it rather than unwinding the
 	   ;; whole calling form (the init file when started from
-	   ;; `use-package' :ensure).  The staging tree is removed by
-	   ;; `elpa--install-artifact's unwind-protect.
-	   ;; shortcut: the transfer that was in flight keeps running until it
-	   ;; finishes; there is no coroutine-kill API yet.
+	   ;; `use-package' :ensure).  Unwinding out of `elpa--sync-await'
+	   ;; kills the coroutine and aborts any transfer in flight; the
+	   ;; staging tree is removed by `elpa--install-artifact's
+	   ;; unwind-protect.
 	   (message "ELPA: install of %s canceled" name)
 	   nil))
       (elpa--warn-emacs-summary))))

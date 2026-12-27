@@ -80,5 +80,6 @@ function, use `await' inside the expression to obtain the actual result:
 (define-error 'async-timeout "Async operation timed out")
 (define-error 'async-http-error "Async HTTP error")
 (define-error 'async-error "Async scheduler error")
+(define-error 'async-killed "Async coroutine was killed")
 
 (provide 'async-core)

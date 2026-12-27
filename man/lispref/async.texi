@@ -266,6 +266,30 @@ propagation.
 @end lisp
 @end defun
 
+@defun async-kill-coroutine handle
+Kill the coroutine identified by @var{handle}, a handle returned by
+@code{async-spawn-coroutine} (or @code{actor-spawn}).  The coroutine
+never runs again; a transfer it is suspended on is aborted, and its
+stack and saved state are freed.  A coroutine waiting on it with
+@code{actor-join} is resumed with the @code{async-killed} error, and
+every monitor of it receives @code{(:exit async-killed)}.
+
+Return @code{t} if the coroutine was killed.  Return @code{nil} if it is
+already dead, is the currently running coroutine (a coroutine cannot
+kill itself), or is itself suspended waiting on another coroutine (kill
+that target instead, which resumes this coroutine with
+@code{async-killed}).
+
+@lisp
+(let ((handle (async-spawn-coroutine
+               (lambda (_)
+                 (await (http-get "https://example.com/large"))
+                 (message "never printed"))
+               nil)))
+  (async-kill-coroutine handle))  ; => t
+@end lisp
+@end defun
+
 @defun actor-monitor actor-ref
 Arrange for the current actor to receive a @code{(:exit @var{reason})}
 message when @var{actor-ref}'s coroutine terminates, whether normally or

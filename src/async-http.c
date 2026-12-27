@@ -254,6 +254,54 @@ async_http_check_completed (void)
     }
 }
 
+/* ---- Abort in-flight transfers of a killed coroutine ----
+
+Used when a coroutine is killed while it is suspended on a transfer.  The
+easy handle is removed from the multi stack and cleaned up, which drops the
+connection; a partial file destination is closed and unlinked, mirroring the
+failure path in async_http_check_completed.  The request is freed without
+ever handing a result to the dying coroutine.  GC cannot run here because
+nothing below allocates a Lisp object, so a request may be unlinked from
+inflight_requests before its Lisp fields are dropped. */
+void
+async_http_abort_for_coro (xemacs_coro *coro)
+{
+  async_http_req **link = &inflight_requests;
+  while (*link)
+    {
+      async_http_req *req = *link;
+      if (req->waiting_coro == coro)
+        {
+          if (req->easy)
+            {
+              curl_multi_remove_handle (curl_multi, req->easy);
+              curl_easy_cleanup (req->easy);
+              req->easy = NULL;
+            }
+          if (req->req_headers)
+            {
+              curl_slist_free_all (req->req_headers);
+              req->req_headers = NULL;
+            }
+          if (req->file)
+            {
+              fclose (req->file);
+              req->file = NULL;
+            }
+          if (req->destination_path)
+            {
+              /* Do not leave a partial download behind. */
+              qxe_unlink ((const Ibyte *) req->destination_path);
+              xfree (req->destination_path);
+            }
+          *link = req->next_inflight;
+          xfree (req);
+        }
+      else
+        link = &req->next_inflight;
+    }
+}
+
 /* ---- Periodic tick called from the scheduler ----
    In batch mode we do not have a real select() loop registering curl's
    sockets, so we drive the transfer synchronously via curl_multi_perform,

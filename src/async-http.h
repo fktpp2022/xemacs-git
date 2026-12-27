@@ -37,6 +37,9 @@ extern void async_http_check_completed (void);
 /* GC hook: root the Lisp fields of every in-flight request.  Called from
    async_scheduler_mark_gcpros().  */
 extern void async_http_mark_requests (void);
+/* Abort every in-flight transfer whose coroutine is CORO (used by
+   `async-kill-coroutine'). */
+extern void async_http_abort_for_coro (xemacs_coro *coro);
 extern void init_async_http (void);
 extern void syms_of_async_http (void);
 extern void vars_of_async_http (void);
