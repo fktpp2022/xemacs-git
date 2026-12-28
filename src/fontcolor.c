@@ -872,11 +872,15 @@ shared_X_color_list (void)
 {
   Lisp_Object result = Qnil;
   int i;
+  struct gcpro gcpro1;
+
+  /* Root the accumulating list: build_ascstring () can GC. */
+  GCPRO1 (result);
 
   for (i = countof (shared_X_color_map); i != 0;)
     result = Fcons (build_ascstring (shared_X_color_map[--i].name), result);
 
-  return result;
+  RETURN_UNGCPRO (result);
 }
 
 

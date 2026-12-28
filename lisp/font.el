@@ -1107,7 +1107,9 @@ the GTK backend actually returns.")
 
 The description spells the family, the weight and the slant of the font
 and its size in points, the way Pango writes them.  A descriptor with
-nothing but a family produces that family alone."
+nothing but a family produces that family alone.  A Pango description
+names one family, so of a list only the first is used; the rest are
+left to Pango's own per-glyph fallback."
   (or device (setq device (selected-device)))
   (let* ((default (font-default-object-for-device device))
 	 (family (or (font-family fontobj)

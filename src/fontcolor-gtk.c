@@ -416,6 +416,7 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
   PangoFontFamily **families = NULL;
   int n_families, i;
   int monospace_only = 0;
+  struct gcpro gcpro1;
 
   /* What to do with the pattern?  Add a single case for now. */
   if (lisp_strcasecmp_i18n (pattern,
@@ -425,6 +426,11 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
   /* Should we restrict to monospace somehow?  That can be done with
      fontconfig fonts. */
   pango_font_map_list_families (font_map, &families, &n_families);
+
+  /* The list is held only in a C local until it is returned, and
+     gtk_font_describe_face () allocates the string it conses, which can
+     GC: root the list for the whole loop.  (Fcons () itself cannot GC.) */
+  GCPRO1 (result);
 
   for (i = n_families - 1; i >= 0 ; i--)
     {
@@ -443,7 +449,7 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
       g_free (faces);
     }
   g_free (families);
-  return result;
+  RETURN_UNGCPRO (result);
 }
 
 /* These helpers are referenced by the GTK flavor of
