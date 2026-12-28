@@ -174,10 +174,13 @@ gtk_output_toolbar (struct frame *f, enum edge_pos pos)
 	}
       else
 	{
-          if (!NILP (w->toolbar_buttons_captioned_p))
-            glyph = tb->cap_up_glyph;
-          else
-            glyph = tb->up_glyph;
+          /* Use the shared selection logic (up/down/disabled/captioned
+             with fallbacks), like toolbar-xlike.c.  The old code took
+             tb->cap_up_glyph whenever toolbar-buttons-captioned-p was
+             set, which is its default, and cap glyphs only exist for
+             captioned icon sets -- so the stock XBM toolbar rendered
+             with no buttons at all. */
+          glyph = get_toolbar_button_glyph (w, tb);
 
 	  /* #### It is currently possible for users to trash us by directly
 	     changing the toolbar glyphs.  Avoid crashing in that case. */
