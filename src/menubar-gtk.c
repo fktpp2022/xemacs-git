@@ -224,85 +224,6 @@ __destroy_notify (gpointer user_data, GObject *UNUSED (old))
   gtk_widget_destroy (GTK_WIDGET (user_data));
 }
 
-/* Convert the XEmacs menu accelerator representation (already in UTF-8) to
-   Gtk mnemonic form. If no accelerator has been provided, put one at the
-   start of the string (this mirrors the behaviour under X).  This algorithm
-   is also found in dialog-gtk.el:gtk-popup-convert-underscores. */
-static Extbyte *
-convert_underscores (const Extbyte *name, Bytecount name_len,
-                     Extbyte **converted_out, Bytecount converted_len)
-{
-  Extbyte *rval = *converted_out;
-  int i,j;
-  int found_accel = FALSE;
-  int underscores = 0;
-
-  for (i = 0; i < name_len; ++i)
-    {
-      if (name[i] == '%' && name[i+1] == '_')
-        {
-          found_accel = TRUE;
-        }
-      else if (name[i] == '_')
-        {
-          underscores++;
-        }
-    }
-
-  if (!found_accel)
-    rval[0] = '_';
-
-  for (i = 0, j = (found_accel ? 0 : 1);
-       i < name_len && j < converted_len;
-       i++)
-    {
-      if (name[i]=='%')
-	{
-	  i++;
-	  if (!(name[i]))
-	    continue;
-	  
-	  if ((name[i] != '_') && (name[i] != '%'))
-	    i--;
-
-	  found_accel = TRUE;
-	}
-      else if (name[i] == '_')
-	{
-	  rval[j++] = '_';
-	}
-
-      rval[j++] = name[i];
-    }
-
-  if (j < converted_len)
-    {
-      rval[j] = '\0';
-    }
-  else
-    {
-      rval[converted_len - 1] = '\0';
-    }
-  
-  return rval;
-}
-
-#ifdef HAVE_GTK3
-static Extbyte
-get_accelerator (Extbyte *label)
-{
-  while (label)
-    {
-      if (*label == '_')
-	{
-	  return *label++;
-	}
-      label++;
-    }
-  return 0;
-}
-#endif
-
 /* The text of a menu label without XEmacs's accelerator marker.
    "%_" marks the accelerator letter -- the marker is dropped and the
    letter kept -- and "%%" stands for a literal "%", as in
@@ -400,11 +321,6 @@ menu_convert (Lisp_Object desc, GtkWidget *reuse,
           Bytecount desc_len = strlen (desc_in_utf_8);
           Extbyte *converted = alloca_extbytes (1 + (desc_len * 2));
 	  GtkWidget* accel_label = gtk_label_new (NULL);
-	  guint accel_key = 0x01000000; /* is there a constant?
-					   See gdk_unicode_to_keyval doc. */
-#ifdef HAVE_GTK3
-	  Extbyte accel_char = 0;
-#endif
 	  gtk_widget_set_name (accel_label, "label");
 
           /* Menu items carry no GTK mnemonics: Alt is XEmacs's Meta
@@ -422,9 +338,6 @@ menu_convert (Lisp_Object desc, GtkWidget *reuse,
 
 	  gtk_misc_set_alignment (GTK_MISC (accel_label), 0.0, 0.5);
           gtk_label_set_use_underline (GTK_LABEL (accel_label), FALSE);
-#ifdef HAVE_GTK2
-          accel_key = 0x01000000;
-#endif
 #ifdef HAVE_GTK3
 	  gtk_label_set_text (GTK_LABEL (accel_label), converted);
 #endif
@@ -1187,13 +1100,15 @@ set_frame_menubar (struct frame *f, int first_time_p)
   /* Populate the menubar, but nothing is shown yet.  Rebuilding the
      menubar destroys and re-inserts its widgets, and GTK complains
      about the zero-sized damage regions that unmapping them produces,
-     so only do it when the description actually changed:  the buffer
-     may have changed (or the menubar may have been marked dirty) while
-     `current-menubar' still describes the same menu.  */
-  if (! (NILP (FRAME_GTK_MENUBAR_DATA (f))
-	 || !EQ (XFRAME_GTK_MENUBAR_DATA_LASTBUFF (f),
-		 XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f))->buffer)
-	 || !NILP (Fequal (XFRAME_GTK_MENUBAR_DATA_UPTODATE (f), menubar))))
+     so only do it when the description actually changed or has never
+     been built:  the buffer may have changed (or the menubar may have
+     been marked dirty) while `current-menubar' still describes the
+     same menu, and that churn is what we are avoiding here.  A nil
+     cache is the first build and must populate; comparing descriptions
+     covers a buffer change, since that only matters through the menu
+     the changed buffer describes.  */
+  if (NILP (FRAME_GTK_MENUBAR_DATA (f))
+      || NILP (Fequal (XFRAME_GTK_MENUBAR_DATA_UPTODATE (f), menubar)))
     {
       Lisp_Object old_buffer;
       int count = specpdl_depth ();

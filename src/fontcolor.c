@@ -873,12 +873,21 @@ shared_X_color_list (void)
   Lisp_Object result = Qnil;
   int i;
   struct gcpro gcpro1;
+  NGCDECL1;
 
-  /* Root the accumulating list: build_ascstring () can GC. */
+  /* Root the accumulating list: build_ascstring () can GC.  The freshly
+     built name is stored by Fcons (), which is consing and so can GC and
+     sweep it before it lands in the rooted list: root it for exactly that
+     window (CODING_STANDARDS.md, "Unrooted windows in C"). */
   GCPRO1 (result);
 
   for (i = countof (shared_X_color_map); i != 0;)
-    result = Fcons (build_ascstring (shared_X_color_map[--i].name), result);
+    {
+      Lisp_Object name = build_ascstring (shared_X_color_map[--i].name);
+      NGCPRO1 (name);
+      result = Fcons (name, result);
+      NUNGCPRO;
+    }
 
   RETURN_UNGCPRO (result);
 }

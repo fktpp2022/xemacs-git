@@ -417,6 +417,7 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
   int n_families, i;
   int monospace_only = 0;
   struct gcpro gcpro1;
+  NGCDECL1;
 
   /* What to do with the pattern?  Add a single case for now. */
   if (lisp_strcasecmp_i18n (pattern,
@@ -428,8 +429,11 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
   pango_font_map_list_families (font_map, &families, &n_families);
 
   /* The list is held only in a C local until it is returned, and
-     gtk_font_describe_face () allocates the string it conses, which can
-     GC: root the list for the whole loop.  (Fcons () itself cannot GC.) */
+     gtk_font_describe_face () allocates, which can GC: root the list for
+     the whole loop.  The freshly described name is stored by Fcons (),
+     which is consing and so can GC and sweep it before it lands in the
+     rooted list: root it for exactly that window (CODING_STANDARDS.md,
+     "Unrooted windows in C"). */
   GCPRO1 (result);
 
   for (i = n_families - 1; i >= 0 ; i--)
@@ -444,7 +448,10 @@ gtk_font_list (Lisp_Object pattern, Lisp_Object device,
       pango_font_family_list_faces (families[i], &faces, &n_faces);
       for (j = n_faces - 1 ; j >= 0; j--)
         {
-          result = Fcons (gtk_font_describe_face (faces[j]), result);
+          Lisp_Object face = gtk_font_describe_face (faces[j]);
+          NGCPRO1 (face);
+          result = Fcons (face, result);
+          NUNGCPRO;
         }
       g_free (faces);
     }
@@ -504,38 +511,45 @@ gtk_font_covers_charset (PangoFont *pf, Lisp_Object charset)
   return covered;
 }
 
+/* Load the Pango font named by the internal UTF-8 bytes [NONRELOC,
+   NONRELOC + LENGTH) and answer whether it covers CHARSET on DEVICE's
+   font map.  Shared by the charset-coverage match and gtk_find_charset_font:
+   both need "does the font named N cover charset C?" as a single boolean,
+   and the name must be copied to a NUL-terminated C string for Pango's
+   parsers (pango_font_name_from_internal).  Returns 0 on any failure, so
+   the caller falls through to the next stage. */
+static int
+gtk_font_covers_charset_named (struct device *d, const Ibyte *nonreloc,
+			       Bytecount length, Lisp_Object charset)
+{
+  char *name = pango_font_name_from_internal (nonreloc, length);
+  PangoFontDescription *pfd = font_description_from_string (name);
+  xfree (name);
+  if (!pfd)
+    return 0;
+
+  PangoFont *pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
+					    DEVICE_GTK_CONTEXT (d), pfd);
+  pango_font_description_free (pfd);
+  if (!pf)
+    return 0;
+
+  int covered = gtk_font_covers_charset (pf, charset);
+  g_object_unref (pf);
+  return covered;
+}
+
 static int
 gtk_font_spec_matches_charset_coverage (struct device *d, Lisp_Object charset,
 					const Ibyte *the_nonreloc,
 					Bytecount the_length,
 					enum font_specifier_matchspec_stages stage)
 {
-  PangoFontDescription *pfd;
-  PangoFont *pf;
-  int covered;
-
   if (stage == STAGE_FINAL || NILP (charset))
     return 1;
   assert (stage == STAGE_INITIAL);
 
-  /* font_description_from_string() wants a NUL-terminated UTF-8 name. */
-  {
-    char *name = pango_font_name_from_internal (the_nonreloc, the_length);
-    pfd = font_description_from_string (name);
-    xfree (name);
-  }
-  if (!pfd)
-    return 0;
-
-  pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
-				 DEVICE_GTK_CONTEXT (d), pfd);
-  pango_font_description_free (pfd);
-  if (!pf)
-    return 0;
-
-  covered = gtk_font_covers_charset (pf, charset);
-  g_object_unref (pf);
-  return covered;
+  return gtk_font_covers_charset_named (d, the_nonreloc, the_length, charset);
 }
 
 /* Include the charset support, shared, for the moment, with X11.  */
@@ -557,21 +571,8 @@ gtk_find_charset_font (Lisp_Object device, Lisp_Object font,
   CHECK_CHARSET (charset);
 
   struct device *d = XDEVICE (device);
-  char *name = pango_font_name_from_internal (XSTRING_DATA (font),
-					      XSTRING_LENGTH (font));
-  PangoFontDescription *pfd = font_description_from_string (name);
-  xfree (name);
-  if (!pfd)
-    return Qnil;
-
-  PangoFont *pf = pango_font_map_load_font (DEVICE_GTK_FONT_MAP (d),
-                                           DEVICE_GTK_CONTEXT (d), pfd);
-  pango_font_description_free (pfd);
-  if (!pf)
-    return Qnil;
-
-  int covered = gtk_font_covers_charset (pf, charset);
-  g_object_unref (pf);
+  int covered = gtk_font_covers_charset_named (d, XSTRING_DATA (font),
+					      XSTRING_LENGTH (font), charset);
 
   /* ponytail: no installed font covers CHARSET at all.  We return Qnil, so
      the specifier advances to the next stage (STAGE_FINAL, which accepts

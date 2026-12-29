@@ -146,8 +146,9 @@ or if you change your font path, you can call this to re-initialize the menus."
 (defun gtk-font-menu-load-font (family weight size slant resolution)
   "Try to load a Pango font with the requested properties.
 FAMILY is a family name, WEIGHT a Pango weight word, SIZE a point size and
-SLANT one of \"Italic\" or \"Oblique\".  The weight, slant and resolution
-are only hints."
+SLANT one of \"Italic\" or \"Oblique\".  The weight and slant are only hints.
+RESOLUTION is accepted so this matches the `font-menu-load-font' device
+method the other backends implement; Pango ignores it."
   (let* ((weight-keyword (and weight
 			      (cdr (assoc (downcase weight)
 					  gtk-font-parse-weight-mappings))))
