@@ -50,6 +50,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 #define XEMACS_MENU_GUIID_TAG g_quark_from_string ("xemacs::menu::gui_id")
 #define XEMACS_MENU_FIRSTTIME_TAG g_quark_from_string ("xemacs::menu::first_time")
 #define XEMACS_MENU_FRAME_TAG g_quark_from_string ("xemacs::menu::frame")
+#define XEMACS_MENU_PREPOPULATED_TAG g_quark_from_string ("xemacs::menu::prepopulated")
 
 static GtkWidget *menu_descriptor_to_widget_1 (Lisp_Object descr, GtkAccelGroup* accel_group);
 
@@ -107,6 +108,70 @@ menu_name_to_accelerator (Lisp_Object string)
 
 static void __activate_menu(GtkMenuItem *, gpointer);
 
+/* Populate the submenu of the menubar item at (X, Y) in menubar
+   coordinates.
+
+   GTK3 maps a menubar item's submenu from its button-press class
+   handler -- before the item's "activate" signal reaches
+   __activate_menu -- and a menu that is already mapped does not grow
+   to fit items appended later.  On the first activation the popup
+   therefore appeared as a small empty box (the placeholder item
+   hidden, the real items appended after the map) until the menu was
+   opened again.  Fill the submenu in from the menubar's
+   button-press-event user handler instead, which (that signal being
+   RUN_LAST) runs before GTK's class handler. */
+static void
+populate_menubar_item_at (GtkWidget *menubar, gdouble x, gdouble y)
+{
+  GList *children = gtk_container_get_children (GTK_CONTAINER (menubar));
+  GList *l;
+
+  for (l = children; l; l = l->next)
+    {
+      GtkWidget *child = GTK_WIDGET (l->data);
+      GtkAllocation alloc;
+
+      if (!GTK_IS_MENU_ITEM (child))
+        continue;
+
+      gtk_widget_get_allocation (child, &alloc);
+      if (x < alloc.x || x >= alloc.x + alloc.width
+          || y < alloc.y || y >= alloc.y + alloc.height)
+        continue;
+
+      if (gtk_menu_item_get_submenu (GTK_MENU_ITEM (child)))
+        {
+          GUI_ID id = (GUI_ID) GPOINTER_TO_UINT
+            (g_object_get_qdata (G_OBJECT (child), XEMACS_MENU_GUIID_TAG));
+          __activate_menu (GTK_MENU_ITEM (child), GUINT_TO_POINTER (id));
+          g_object_set_qdata (G_OBJECT (child), XEMACS_MENU_PREPOPULATED_TAG,
+                              GINT_TO_POINTER (1));
+        }
+      break;
+    }
+
+  g_list_free (children);
+}
+
+/* The event handed to the menubar's button-press-event handler carries
+   coordinates relative to the menu item's own window, where the press
+   actually landed -- not relative to the menubar.  Translate them via
+   the window origins before hit-testing the menubar children. */
+static void
+populate_menubar_item_for_event (GtkWidget *menubar, GdkEventButton *event)
+{
+  GdkWindow *mw = gtk_widget_get_window (menubar);
+
+  if (event->window && mw)
+    {
+      int ex = 0, ey = 0, mx = 0, my = 0;
+      gdk_window_get_origin (event->window, &ex, &ey);
+      gdk_window_get_origin (mw, &mx, &my);
+      populate_menubar_item_at (menubar, event->x + (ex - mx),
+                                event->y + (ey - my));
+    }
+}
+
 /* This is called when a menu is about to be shown... this is what
    does the delayed creation of the menu items.  We populate the
    submenu and away we go. */
@@ -140,6 +205,15 @@ __activate_menu(GtkMenuItem *item, gpointer user_data)
 {
   Lisp_Object desc;
   gpointer force_clear;
+
+  /* Already populated for this opening by the menubar's pre-class
+     handler (populate_menubar_item_at):  nothing to do, and clearing
+     the menu now would empty the popup that is already on screen. */
+  if (g_object_get_qdata (G_OBJECT (item), XEMACS_MENU_PREPOPULATED_TAG))
+    {
+      g_object_set_qdata (G_OBJECT (item), XEMACS_MENU_PREPOPULATED_TAG, NULL);
+      return;
+    }
 
   force_clear = g_object_get_qdata (G_OBJECT (item),
                                     XEMACS_MENU_FIRSTTIME_TAG);
@@ -1029,13 +1103,28 @@ run_menubar_hook (GtkWidget *widget, GdkEventButton *UNUSED (event),
 
 #ifdef HAVE_GTK3
 static gboolean
-run_menubar_hook (GtkWidget *UNUSED (widget), GdkEventButton *UNUSED (event),
+run_menubar_hook (GtkWidget *widget, GdkEventButton *event,
 		  gpointer UNUSED (user_data))
 {
   /* Do we have to be worried about being active here like GTK 2? */
   run_hook_trapping_problems (Qmenubar, Qactivate_menubar_hook,
 			      INHIBIT_EXISTING_PERMANENT_DISPLAY_OBJECT_DELETION);
+  if (event && event->type == GDK_BUTTON_PRESS)
+    populate_menubar_item_for_event (widget, event);
   return FALSE;
+}
+
+/* When the menubar is deactivated (a menu was closed) forget the
+   prepopulation marks:  the next activation must populate again. */
+static void
+menubar_deactivate_hook (GtkWidget *menubar, gpointer UNUSED (user_data))
+{
+  GList *children = gtk_container_get_children (GTK_CONTAINER (menubar));
+  GList *l;
+
+  for (l = children; l; l = l->next)
+    g_object_set_qdata (G_OBJECT (l->data), XEMACS_MENU_PREPOPULATED_TAG, NULL);
+  g_list_free (children);
 }
 #endif
 
@@ -1050,6 +1139,10 @@ create_menubar_widget (struct frame *f)
 
   assert (g_signal_connect (G_OBJECT (menubar), "button-press-event",
                             G_CALLBACK (run_menubar_hook), NULL));
+#ifdef HAVE_GTK3
+  g_signal_connect (G_OBJECT (menubar), "deactivate",
+                    G_CALLBACK (menubar_deactivate_hook), NULL);
+#endif
 
   FRAME_GTK_MENUBAR_WIDGET (f) = menubar;
   g_object_set_qdata (G_OBJECT (menubar), XEMACS_MENU_GUIID_TAG, GUINT_TO_POINTER (id));
