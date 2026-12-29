@@ -2955,7 +2955,6 @@ gtk_tab_control_redisplay (Lisp_Object image_instance)
     }
 #endif
 }
-#endif /* HAVE_WIDGETS */
 
 
 /* Create a label widget. */
@@ -3024,6 +3023,7 @@ gtk_edit_field_instantiate (Lisp_Object image_instance,
     }
   IMAGE_INSTANCE_GTK_CLIPWIDGET (ii) = GTK_WIDGET (entry);
 }
+#endif /* HAVE_WIDGETS */
 
 /************************************************************************/
 /*                            initialization                            */
