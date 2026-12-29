@@ -6843,7 +6843,21 @@ static int in_display_nesting;
 static Lisp_Object
 end_hold_frame_size_changes (Lisp_Object UNUSED (obj))
 {
-  if (!hold_frame_size_changes)
+  if (!hold_frame_size_changes
+      /* Applying a pending size change lays the window tree out again
+         and deletes any window that has become too small.  When a
+         protected Lisp context (a hook run through
+         safe_run_hook_trapping_problems, e.g. pre-idle-hook) forbids
+         deleting pre-existing display objects, that deletion signals
+         invalid-change out of the middle of the hook.  This happens
+         when frame resize handling defers a change (font change,
+         configure event) and a redisplay critical section entered
+         from Lisp code -- e.g. `vertical-motion' called by lazy-lock
+         in pre-idle-hook -- is the one that unwinds last.  Leave the
+         change pending instead: the next critical-section exit outside
+         such protection applies it. */
+      && !(get_inhibit_flags ()
+           & INHIBIT_EXISTING_PERMANENT_DISPLAY_OBJECT_DELETION))
     {
       /* we used to have a function to do this for only one frame, and
 	 it was typical to call it at the end of a critical section
