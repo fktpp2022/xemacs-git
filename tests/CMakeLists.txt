@@ -79,7 +79,7 @@ endif()
 # distinguishable in the log.
 foreach(gui_gate cnfonts-xemacs-gui cnfonts-command-matrix-gui font-layer-gui
 		gtk-font-gui gtk-frobbers-gui gtk-font-menu-gui gtk-charset-gui
-		xft-rendering-gui)
+		xft-rendering-gui gtk-logo-gui)
   add_test(
     NAME "gui-${gui_gate}"
     COMMAND ${CMAKE_COMMAND}

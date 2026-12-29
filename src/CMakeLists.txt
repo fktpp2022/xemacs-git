@@ -598,10 +598,13 @@ if(HAVE_X_WINDOWS)
   if(X11_ICE_LIB)
     list(APPEND XEMACS_LINK_LIBRARIES ${X11_ICE_LIB})
   endif()
-  
-  if(HAVE_XPM AND X11_Xpm_LIB)
-    list(APPEND XEMACS_LINK_LIBRARIES ${X11_Xpm_LIB})
-  endif()
+endif()
+
+# XPM outside the X11 block: a GTK build defines HAVE_XPM too (its glyph
+# code calls XpmCreateXpmImageFromBuffer) but never enters HAVE_X_WINDOWS,
+# so gating the link there would leave those symbols undefined.
+if(HAVE_XPM AND X11_Xpm_LIB)
+  list(APPEND XEMACS_LINK_LIBRARIES ${X11_Xpm_LIB})
 endif()
 
 if(HAVE_GTK)

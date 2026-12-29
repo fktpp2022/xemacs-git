@@ -292,6 +292,16 @@ if(XEMACS_WITH_GTK)
       message(STATUS "GTK: X11 libraries not found (GTK event code links without them)")
     endif()
 
+    # XPM is gated here as well as in the X11 block below: forcing
+    # XEMACS_WITH_X11 OFF skips that block entirely, but the GTK glyph
+    # code has its own HAVE_XPM instantiator (glyphs-gtk.c) and the
+    # find_package(X11) above already found libXpm for it.  Without
+    # this, a GTK build loses `featurep 'xpm' and the splash logo
+    # degrades to its text placeholder (gtk-glyphs.el).
+    if(XEMACS_WITH_XPM AND X11_Xpm_FOUND)
+      set(HAVE_XPM 1)
+    endif()
+
     # Widget types default to gtk when GTK is enabled, unless explicitly
     # "no" (mirrors the old autoconf --with-gtk coercion).  A normal set()
     # shadows the cache entry for this run only, so turning GTK back off

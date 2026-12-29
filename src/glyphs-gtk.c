@@ -3147,11 +3147,6 @@ image_instantiator_format_create_glyphs_gtk (void)
   IIFORMAT_VALID_KEYWORD (font, Q_background, check_valid_string);
 #endif
 
-#ifdef HAVE_XPM
-  INITIALIZE_DEVICE_IIFORMAT (gtk, xpm);
-  IIFORMAT_HAS_DEVMETHOD (gtk, xpm, instantiate);
-#endif
-
 #ifdef HAVE_XFACE
   INITIALIZE_DEVICE_IIFORMAT (gtk, xface);
   IIFORMAT_HAS_DEVMETHOD (gtk, xface, instantiate);
