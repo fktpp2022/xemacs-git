@@ -67,7 +67,9 @@ in dumped-lisp.el and is not itself listed.")
        (if (featurep 'x) (cons "x-faces" ; needed by faces
                                  (if (featurep 'menubar)
                                      '("x-font-menu"))))
-       (if (featurep 'gtk) "gtk-faces")
+       (if (featurep 'gtk) (cons "gtk-faces" ; needed by faces
+                                 (if (featurep 'menubar)
+                                     '("gtk-font-menu"))))
        (if (valid-console-type-p 'mswindows) "msw-faces")
        "faces"			; must be loaded before any make-face call
        ;;"facemenu" #### not yet ported

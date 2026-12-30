@@ -90,6 +90,17 @@ gtk_clear_frame_toolbars (struct frame *f)
     }
 }
 
+/* Whether NAME is a usable toolbar icon in the default icon theme.  A
+   GtkToolButton whose icon name is missing renders as an empty button,
+   so callers fall back to the button's own X image when this is
+   false. */
+static int
+gtk_toolbar_icon_available (const char *name)
+{
+  return name && *name
+    && gtk_icon_theme_has_icon (gtk_icon_theme_get_default (), name);
+}
+
 static void
 gtk_output_toolbar (struct frame *f, enum edge_pos pos)
 {
@@ -174,10 +185,13 @@ gtk_output_toolbar (struct frame *f, enum edge_pos pos)
 	}
       else
 	{
-          if (!NILP (w->toolbar_buttons_captioned_p))
-            glyph = tb->cap_up_glyph;
-          else
-            glyph = tb->up_glyph;
+          /* Use the shared selection logic (up/down/disabled/captioned
+             with fallbacks), like toolbar-xlike.c.  The old code took
+             tb->cap_up_glyph whenever toolbar-buttons-captioned-p was
+             set, which is its default, and cap glyphs only exist for
+             captioned icon sets -- so the stock XBM toolbar rendered
+             with no buttons at all. */
+          glyph = get_toolbar_button_glyph (w, tb);
 
 	  /* #### It is currently possible for users to trash us by directly
 	     changing the toolbar glyphs.  Avoid crashing in that case. */
@@ -191,25 +205,46 @@ gtk_output_toolbar (struct frame *f, enum edge_pos pos)
 	    {
               GtkToolItem *item  = NULL;
 
-              /* Map toolbar actions to Gtk stock icons. */
+              /* Map toolbar actions to a themed icon: the plain name
+                 first, then its -symbolic variant (hosts that ship only
+                 symbolic icons), and when neither is in the theme leave
+                 ITEM NULL so the old X button image below is used.  A
+                 minimal icon theme must not blank the toolbar: a
+                 GtkToolButton whose icon name is absent renders empty,
+                 and on this host every plain name is absent.  */
               stock_icon = Fgethash (tb->callback, Vgtk_toolbar_stock_icons,
 				     Qnil);
               if (!NILP (stock_icon))
                 {
-		  char *icon_name;
+		  char *icon_name, *symbolic = NULL;
+		  const char *themed = NULL;
+
                   CHECK_STRING (stock_icon);
 		  icon_name = LISP_STRING_TO_EXTERNAL (stock_icon, Qfile_name);
+		  if (gtk_toolbar_icon_available (icon_name))
+		    themed = icon_name;
+		  else
+		    {
+		      symbolic = g_strdup_printf ("%s-symbolic", icon_name);
+		      if (gtk_toolbar_icon_available (symbolic))
+			themed = symbolic;
+		    }
+		  if (themed)
+		    {
 #if GTK_CHECK_VERSION(3, 10, 0)
-		  item = gtk_tool_button_new (NULL, icon_name);
+		      item = gtk_tool_button_new (NULL, icon_name);
 #else
-		  item = gtk_tool_button_new_from_stock (icon_name);
+		      item = gtk_tool_button_new_from_stock (themed);
 #endif
 #if GTK_CHECK_VERSION(2, 8, 0)
-		  if (item != NULL)
-		    gtk_tool_button_set_icon_name (GTK_TOOL_BUTTON (item),
-						   icon_name);
+		      if (item != NULL)
+			gtk_tool_button_set_icon_name (GTK_TOOL_BUTTON (item),
+						       themed);
 #endif
-		  gtk_widget_set_name (GTK_WIDGET (item), "button");
+		      gtk_widget_set_name (GTK_WIDGET (item), "button");
+		    }
+		  if (symbolic)
+		    g_free (symbolic);
                 }
               if (item == NULL)
                 {
@@ -268,10 +303,17 @@ init_gtk_toolbar_stock_icons()
   tbl = Vgtk_toolbar_stock_icons;
 
 #if GTK_CHECK_VERSION(3, 10, 0)
+  /* Plain freedesktop names; gtk_output_toolbar resolves each to
+     <name>-symbolic when the host only ships symbolic icons, and falls
+     back to the button's own X image when neither is in the theme, so
+     these names never blank a button.  Entries are chosen so that the
+     -symbolic variant exists in the usual icon themes (the four that
+     had no variant under their old name -- view-list-details,
+     run-build, debug-run, mail-receive -- were moved to names that
+     do).  toolbar-news has no usable themed icon and is deliberately
+     left unmapped: it keeps its X image. */
   Fputhash (intern ("toolbar-open"), build_ascstring ("document-open"),  tbl);
-  /* No standard icon in 3.14.. */
-  Fputhash (intern ("toolbar-dired"), build_ascstring ("view-list-details"),
-	    tbl);
+  Fputhash (intern ("toolbar-dired"), build_ascstring ("folder"), tbl);
   Fputhash (intern ("toolbar-save"), build_ascstring ("document-save"),  tbl);
   Fputhash (intern ("toolbar-print"), build_ascstring ("document-print"),  tbl);
   Fputhash (intern ("toolbar-cut"), build_ascstring ("edit-cut"),  tbl);
@@ -280,10 +322,10 @@ init_gtk_toolbar_stock_icons()
   Fputhash (intern ("toolbar-ispell"), build_ascstring ("tools-check-spelling"),  tbl);
   Fputhash (intern ("toolbar-info"), build_ascstring ("help-about"),  tbl);
   Fputhash (intern ("toolbar-replace"), build_ascstring ("edit-find"), tbl);
-  Fputhash (intern ("toolbar-compile"), build_ascstring ("run-build"),  tbl);
+  Fputhash (intern ("toolbar-compile"), build_ascstring ("system-run"),  tbl);
   Fputhash (intern ("toolbar-undo"), build_ascstring ("edit-undo"),  tbl);
-  Fputhash (intern ("toolbar-debug"), build_ascstring ("debug-run"), tbl);
-  Fputhash (intern ("toolbar-mail"), build_ascstring ("mail-receive"), tbl);
+  Fputhash (intern ("toolbar-debug"), build_ascstring ("utilities-terminal"), tbl);
+  Fputhash (intern ("toolbar-mail"), build_ascstring ("mail-send-receive"), tbl);
 #else
   Fputhash (intern ("toolbar-open"), build_ascstring (GTK_STOCK_OPEN),  tbl);
   Fputhash (intern ("toolbar-dired"), build_ascstring (GTK_STOCK_DIRECTORY),  tbl);

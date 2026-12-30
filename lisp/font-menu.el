@@ -152,22 +152,23 @@ Not all devices make the distinction between bitmap and scaled fonts."
 ;; #### Need to update for fontconfig/Xft?  Document form for MS Windows.
 (defvar font-menu-preferred-resolution
   (make-specifier-and-init 'generic '((global ((mswindows) . ":")
-					      ((gtk) . "*-*")
+					      ((gtk) . "")
 					      ((x) . "*-*"))) t)
   "Generic specifier containing preferred resolution as a string.
 Do not `setq' this variable; use `set-specifier'.
 
-For X11 and GTK devices, the instance value will be interpolated into an
-XLFD, and looks like \"75-75\").")
+For X11 devices, the instance value will be interpolated into an XLFD, and
+looks like \"75-75\".  GTK devices speak Pango descriptions, which have no
+resolution field, so the gtk value is the empty string and is ignored.")
 
 (defvar font-menu-size-scaling
   (make-specifier-and-init 'integer '((global ((mswindows) . 1)
-					      ((gtk) . 10)
+					      ((gtk) . 1)
 					      ((x) . 10))) t)
   "Generic specifier containing scale factor for font sizes.  Don't touch.
 
 This is really a device type constant.  Some devices specify size in points
-\(MS Windows), others in decipoints (X11).")
+\(MS Windows and GTK), others in decipoints (X11).")
 
 (defvar device-fonts-cache nil
   "Alist mapping devices to font lists and font menus.  Don't use this.

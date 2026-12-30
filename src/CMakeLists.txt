@@ -349,8 +349,13 @@ if(HAVE_X_WINDOWS)
   list(APPEND SRC_ALL_SOURCES
     ${SRC_X11_SOURCES}
     ${SRC_X11_GUI_SOURCES}
-    ${SRC_WINDOW_SYSTEM_SOURCES}
   )
+endif()
+
+# The window-system glyph support (eimage/shared) is needed by every console
+# that draws images, not just the X11 one.
+if(HAVE_X_WINDOWS OR HAVE_GTK)
+  list(APPEND SRC_ALL_SOURCES ${SRC_WINDOW_SYSTEM_SOURCES})
 endif()
 
 if(HAVE_GTK)
@@ -593,10 +598,13 @@ if(HAVE_X_WINDOWS)
   if(X11_ICE_LIB)
     list(APPEND XEMACS_LINK_LIBRARIES ${X11_ICE_LIB})
   endif()
-  
-  if(HAVE_XPM AND X11_Xpm_LIB)
-    list(APPEND XEMACS_LINK_LIBRARIES ${X11_Xpm_LIB})
-  endif()
+endif()
+
+# XPM outside the X11 block: a GTK build defines HAVE_XPM too (its glyph
+# code calls XpmCreateXpmImageFromBuffer) but never enters HAVE_X_WINDOWS,
+# so gating the link there would leave those symbols undefined.
+if(HAVE_XPM AND X11_Xpm_LIB)
+  list(APPEND XEMACS_LINK_LIBRARIES ${X11_Xpm_LIB})
 endif()
 
 if(HAVE_GTK)
@@ -604,6 +612,15 @@ if(HAVE_GTK)
     list(APPEND XEMACS_LINK_LIBRARIES ${GTK3_LIBRARIES})
   elseif(GTK2_FOUND)
     list(APPEND XEMACS_LINK_LIBRARIES ${GTK2_LIBRARIES})
+  endif()
+  if(PANGOXFT_FOUND)
+    list(APPEND XEMACS_LINK_LIBRARIES ${PANGOXFT_LIBRARIES})
+  endif()
+  # The GTK event code still calls Xlib directly (XKeycodeToKeysym), so the
+  # X11 libraries are linked even though the X11 console is disabled
+  # (mirrors the deleted autoconf build appending -lX11 to libs_gtk).
+  if(X11_LIBRARIES)
+    list(APPEND XEMACS_LINK_LIBRARIES ${X11_LIBRARIES})
   endif()
 endif()
 
@@ -698,6 +715,10 @@ target_include_directories(xemacs-core PUBLIC
 if(HAVE_XFT)
   target_include_directories(xemacs-core PUBLIC ${XFT_INCLUDE_DIRS})
 endif()
+if(HAVE_GTK)
+  target_include_directories(xemacs-core PUBLIC ${GTK3_INCLUDE_DIRS})
+endif()
+
 
 # Option-detection results must reach the compiler: on custom-prefix
 # installs the headers are outside the default search path, so finding

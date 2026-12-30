@@ -2955,7 +2955,6 @@ gtk_tab_control_redisplay (Lisp_Object image_instance)
     }
 #endif
 }
-#endif /* HAVE_WIDGETS */
 
 
 /* Create a label widget. */
@@ -3024,6 +3023,7 @@ gtk_edit_field_instantiate (Lisp_Object image_instance,
     }
   IMAGE_INSTANCE_GTK_CLIPWIDGET (ii) = GTK_WIDGET (entry);
 }
+#endif /* HAVE_WIDGETS */
 
 /************************************************************************/
 /*                            initialization                            */
@@ -3145,11 +3145,6 @@ image_instantiator_format_create_glyphs_gtk (void)
   IIFORMAT_VALID_KEYWORD (font, Q_data, check_valid_string);
   IIFORMAT_VALID_KEYWORD (font, Q_foreground, check_valid_string);
   IIFORMAT_VALID_KEYWORD (font, Q_background, check_valid_string);
-#endif
-
-#ifdef HAVE_XPM
-  INITIALIZE_DEVICE_IIFORMAT (gtk, xpm);
-  IIFORMAT_HAS_DEVMETHOD (gtk, xpm, instantiate);
 #endif
 
 #ifdef HAVE_XFACE

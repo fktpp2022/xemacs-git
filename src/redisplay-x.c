@@ -34,6 +34,7 @@ int x_interline_space; /* #### this needs to be implemented, but per-font */
 
 #ifdef XEMACS_USE_XFT
 #include "font-mgr.h"
+#include "fontcolor.h"
 #endif
 
 GC x_get_gc (struct frame *f, Lisp_Object font, Lisp_Object fg,
@@ -487,7 +488,7 @@ static XftFont *
 xft_font_for_codepoint (Display *dpy, XftFont *base, FcChar32 ucs4)
 {
   XftFont *fallback;
-  Lisp_Object override = xft_font_override_for ((unsigned int) ucs4);
+  Lisp_Object override = font_override_for ((unsigned int) ucs4);
 
   if (!NILP (override))
     {

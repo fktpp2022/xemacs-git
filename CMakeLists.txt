@@ -378,10 +378,16 @@ else()
   message(STATUS "  Dialogs: disabled (unsupported in CMake build)")
 endif()
 
-# GTK / MS Windows — unsupported; XEmacsConfigure.cmake fatals if either
-# option is ON, so only the disabled line is reachable here.
-message(STATUS "  GTK: disabled (unsupported in CMake build)")
-message(STATUS "  MS Windows: disabled (unsupported in CMake build)")
+if(HAVE_GTK)
+  message(STATUS "  GTK: enabled")
+else()
+  message(STATUS "  GTK: disabled")
+endif()
+if(HAVE_MSW)
+  message(STATUS "  MS Windows: enabled")
+else()
+  message(STATUS "  MS Windows: disabled")
+endif()
 message(STATUS "")
 
 # --- TTY ---

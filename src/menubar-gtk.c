@@ -224,84 +224,41 @@ __destroy_notify (gpointer user_data, GObject *UNUSED (old))
   gtk_widget_destroy (GTK_WIDGET (user_data));
 }
 
-/* Convert the XEmacs menu accelerator representation (already in UTF-8) to
-   Gtk mnemonic form. If no accelerator has been provided, put one at the
-   start of the string (this mirrors the behaviour under X).  This algorithm
-   is also found in dialog-gtk.el:gtk-popup-convert-underscores. */
-static Extbyte *
-convert_underscores (const Extbyte *name, Bytecount name_len,
-                     Extbyte **converted_out, Bytecount converted_len)
+/* The text of a menu label without XEmacs's accelerator marker.
+   "%_" marks the accelerator letter -- the marker is dropped and the
+   letter kept -- and "%%" stands for a literal "%", as in
+   `normalize-menu-text'.  Everything else, including a bare "_", is
+   copied verbatim: with use-underline off there is no mnemonic to
+   escape. */
+static void
+menu_label_text_without_accelerator (const Extbyte *name, Bytecount name_len,
+                                     Extbyte *out, Bytecount out_len)
 {
-  Extbyte *rval = *converted_out;
-  int i,j;
-  int found_accel = FALSE;
-  int underscores = 0;
+  Bytecount i = 0, j = 0;
 
-  for (i = 0; i < name_len; ++i)
+  while (i < name_len && j + 1 < out_len)
     {
-      if (name[i] == '%' && name[i+1] == '_')
-        {
-          found_accel = TRUE;
-        }
-      else if (name[i] == '_')
-        {
-          underscores++;
-        }
-    }
-
-  if (!found_accel)
-    rval[0] = '_';
-
-  for (i = 0, j = (found_accel ? 0 : 1);
-       i < name_len && j < converted_len;
-       i++)
-    {
-      if (name[i]=='%')
+      if (name[i] == '%' && i + 1 < name_len)
 	{
-	  i++;
-	  if (!(name[i]))
-	    continue;
-	  
-	  if ((name[i] != '_') && (name[i] != '%'))
-	    i--;
-
-	  found_accel = TRUE;
+	  if (name[i + 1] == '_')
+	    {
+	      i += 2;               /* skip the "%_" marker */
+	      if (i < name_len)
+		out[j++] = name[i]; /* keep the accelerator letter */
+	      i++;
+	      continue;
+	    }
+	  if (name[i + 1] == '%')
+	    {
+	      out[j++] = '%';       /* "%%" is a literal "%" */
+	      i += 2;
+	      continue;
+	    }
 	}
-      else if (name[i] == '_')
-	{
-	  rval[j++] = '_';
-	}
-
-      rval[j++] = name[i];
+      out[j++] = name[i++];
     }
-
-  if (j < converted_len)
-    {
-      rval[j] = '\0';
-    }
-  else
-    {
-      rval[converted_len - 1] = '\0';
-    }
-  
-  return rval;
+  out[j] = '\0';
 }
-
-#ifdef HAVE_GTK3
-static Extbyte
-get_accelerator (Extbyte *label)
-{
-  while (label)
-    {
-      if (*label == '_')
-	{
-	  return *label++;
-	}
-      label++;
-    }
-  return 0;
-}
-#endif
 
 /* Remove the XEmacs menu accelerator representation from a UTF-8 string. */
 static Extbyte *
@@ -364,39 +321,30 @@ menu_convert (Lisp_Object desc, GtkWidget *reuse,
           Bytecount desc_len = strlen (desc_in_utf_8);
           Extbyte *converted = alloca_extbytes (1 + (desc_len * 2));
 	  GtkWidget* accel_label = gtk_label_new (NULL);
-	  guint accel_key = 0x01000000; /* is there a constant?
-					   See gdk_unicode_to_keyval doc. */
-#ifdef HAVE_GTK3
-	  Extbyte accel_char = 0;
-#endif
 	  gtk_widget_set_name (accel_label, "label");
 
-          convert_underscores (desc_in_utf_8, desc_len,
-                               &converted, 1 + (desc_len * 2));
+          /* Menu items carry no GTK mnemonics: Alt is XEmacs's Meta
+             key, and a mnemonic would steal either Alt+<key> (with the
+             default mnemonic modifier) or, with the mnemonic modifier
+             disabled, plain keystrokes.  Show the label with XEmacs's
+             "%_" accelerator marker stripped instead; menus are
+             reached by mouse and by the menu key bindings.  GNU
+             Emacs's GTK build does the same
+             (gtk_menu_item_new_with_label leaves use-underline FALSE);
+             see docs/research/gtk-menu-mnemonics-and-meta.md. */
+          menu_label_text_without_accelerator (desc_in_utf_8, desc_len,
+                                               converted,
+                                               1 + (desc_len * 2));
 
 	  gtk_misc_set_alignment (GTK_MISC (accel_label), 0.0, 0.5);
-          gtk_label_set_use_underline (GTK_LABEL (accel_label), TRUE);
-#ifdef HAVE_GTK2
-          accel_key = gtk_label_parse_uline (GTK_LABEL (accel_label),
-                                             converted);
-#endif
+          gtk_label_set_use_underline (GTK_LABEL (accel_label), FALSE);
 #ifdef HAVE_GTK3
-	  gtk_label_set_text_with_mnemonic (GTK_LABEL (accel_label), converted);
-	  accel_char = get_accelerator (converted);
-	  if (accel_char != 0)
-	    accel_key = gdk_unicode_to_keyval (accel_char);
+	  gtk_label_set_text (GTK_LABEL (accel_label), converted);
 #endif
 	  menu_item = gtk_menu_item_new ();
 	  gtk_widget_set_name (menu_item, "menuitem");
 	  gtk_container_add (GTK_CONTAINER (menu_item), accel_label);
 	  gtk_widget_show (accel_label);
-
-	  if (menubar_accel_group && accel_key != 0x01000000)
-	    gtk_widget_add_accelerator (menu_item,
-					"activate",
-					menubar_accel_group,
-					accel_key, GDK_MOD1_MASK,
-					GTK_ACCEL_LOCKED);
 	}
       else
 	{
@@ -705,13 +653,16 @@ menu_descriptor_to_widget_1 (Lisp_Object descr, GtkAccelGroup* accel_group)
           eito_external (label, Qutf_8);
           extlabel_len = 1 + (2 * eiextlen (label));
           extlabel = alloca_extbytes (extlabel_len);
-          convert_underscores (eiextdata (label), eiextlen (label), &extlabel,
-                               extlabel_len);
+          /* No mnemonics here either -- see the comment in
+             menu_convert. */
+          menu_label_text_without_accelerator (eiextdata (label),
+                                               eiextlen (label), extlabel,
+                                               extlabel_len);
 	  main_label = gtk_label_new (NULL);
 	  gtk_widget_set_name (main_label, "label");
           gtk_label_set_label (GTK_LABEL (main_label), extlabel);
 	  /* accel_key = */
-          gtk_label_set_use_underline (GTK_LABEL (main_label), TRUE);
+          gtk_label_set_use_underline (GTK_LABEL (main_label), FALSE);
 	}
 
       /* Evaluate the selected and active items now */
@@ -1109,6 +1060,7 @@ static int
 set_frame_menubar (struct frame *f, int first_time_p)
 {
   Lisp_Object menubar;
+  struct gcpro gcpro1;
   int menubar_visible;
   /* As for the toolbar, the minibuffer does not have its own menubar. */
   struct window *w = XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f));
@@ -1141,27 +1093,43 @@ set_frame_menubar (struct frame *f, int first_time_p)
       menubar_visible = !NILP (w->menubar_visible_p);
     }
 
+  GCPRO1 (menubar);
+
   if (!FRAME_GTK_MENUBAR_WIDGET (f))
     {
       create_menubar_widget (f);
     }
 
-  /* Populate the menubar, but nothing is shown yet */
-  {
-    Lisp_Object old_buffer;
-    int count = specpdl_depth ();
+  /* Populate the menubar, but nothing is shown yet.  Rebuilding the
+     menubar destroys and re-inserts its widgets, and GTK complains
+     about the zero-sized damage regions that unmapping them produces,
+     so only do it when the description actually changed or has never
+     been built:  the buffer may have changed (or the menubar may have
+     been marked dirty) while `current-menubar' still describes the
+     same menu, and that churn is what we are avoiding here.  A nil
+     cache is the first build and must populate; comparing descriptions
+     covers a buffer change, since that only matters through the menu
+     the changed buffer describes.  */
+  if (NILP (FRAME_GTK_MENUBAR_DATA (f))
+      || NILP (Fequal (XFRAME_GTK_MENUBAR_DATA_UPTODATE (f), menubar)))
+    {
+      Lisp_Object old_buffer;
+      int count = specpdl_depth ();
 
-    old_buffer = Fcurrent_buffer ();
-    record_unwind_protect (Fset_buffer, old_buffer);
-    Fset_buffer (XWINDOW (FRAME_SELECTED_WINDOW (f))->buffer);
+      old_buffer = Fcurrent_buffer ();
+      record_unwind_protect (Fset_buffer, old_buffer);
+      Fset_buffer (XWINDOW (FRAME_SELECTED_WINDOW (f))->buffer);
 
-    menu_create_menubar (f, menubar);
+      menu_create_menubar (f, menubar);
 
-    Fset_buffer (old_buffer);
-    unbind_to (count);
-  }
+      Fset_buffer (old_buffer);
+      unbind_to (count);
+    }
 
-  FRAME_GTK_MENUBAR_DATA (f) = Fcons (XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f))->buffer, Qt);
+  FRAME_GTK_MENUBAR_DATA (f) =
+    Fcons (XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f))->buffer, menubar);
+
+  UNGCPRO;
 
   return (menubar_visible);
 }

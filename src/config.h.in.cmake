@@ -57,11 +57,11 @@
 #define _CONST_X_STRING
 #endif
 
-/* #undef HAVE_PANGO */
-/* #undef HAVE_PANGOXFT */
-/* #undef HAVE_GTK */
-/* #undef HAVE_GTK2 */
-/* #undef HAVE_GTK3 */
+#cmakedefine HAVE_PANGO
+#cmakedefine HAVE_PANGOXFT
+#cmakedefine HAVE_GTK
+#cmakedefine HAVE_GTK2
+#cmakedefine HAVE_GTK3
 
 #cmakedefine HAVE_XREGISTERIMINSTANTIATECALLBACK 1
 #cmakedefine XREGISTERIMINSTANTIATECALLBACK_NONSTANDARD_PROTOTYPE 1

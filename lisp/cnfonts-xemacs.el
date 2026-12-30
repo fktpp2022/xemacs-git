@@ -429,10 +429,6 @@ are gone with the old-Mule representation (#217) and the surviving
 charsets share them with ordinary Han -- so the request lowers into the
 codepoint override map like the script requests do.")
 
-(defun cnfonts-xemacs--gtk-p ()
-  "Return non-nil when the selected device is a GTK device."
-  (eq (device-type (selected-device)) 'gtk))
-
 (defun cnfonts-xemacs--charset-tag (charset)
   "Return the specifier tag that carries CHARSET's font, or nil to drop it.
 CHARSET nil is handled by the caller, not here: it is cnfonts's
@@ -486,13 +482,6 @@ dropped with a warning rather than reported as success."
     (when frame
       (warn "cnfonts-xemacs: the frame argument %S is ignored" frame))
     (cond
-     ((and (cnfonts-xemacs--gtk-p) (or (null charset)
-                                       (eq charset 'symbol)
-                                       (eq charset 'phonetic)
-                                       (consp charset)))
-      (warn (concat "cnfonts-xemacs: GTK has no per-character fallback; "
-                    "dropping the codepoint override for %S")
-            charset))
      ((or (null charset)
           (let ((entry (assq charset cnfonts-xemacs-range-scripts)))
             (or entry (consp charset))))
@@ -510,19 +499,6 @@ dropped with a warning rather than reported as success."
           (warn (concat "cnfonts-xemacs: dropping the font request for %S: "
                         "no specifier tag can select it")
                 charset))
-         ((cnfonts-xemacs--gtk-p)
-          ;; GTK has no per-charset fallback (ADR 0003).  Only the
-          ;; script-level requests apply, as the plain font; in cnfonts's
-          ;; sequence the last one is the Chinese font, and the Latin font
-          ;; never takes this slot.
-          (if (and charset (null how-to-add))
-              (progn
-                (warn (concat "cnfonts-xemacs: GTK cannot select fonts per "
-                              "charset; setting the CJK font as the plain font"))
-                (set-face-font 'default font-spec))
-            (warn (concat "cnfonts-xemacs: GTK cannot apply the %S fallback "
-                          "for %S; dropped")
-                  how-to-add charset)))
          (t
           ;; cnfonts adds the hangul EXT-B font with HOW-TO-ADD `append'; it
           ;; lands after the Chinese font, which already matches, so it never
@@ -558,12 +534,6 @@ attributes and a non-nil FRAME are ignored with a warning."
      ((null font)
       (warn (concat "cnfonts-xemacs: set-face-attribute needs :font or a "
                     "descriptor keyword")))
-     ((cnfonts-xemacs--gtk-p)
-      ;; Without a per-charset fallback a plain Latin font renders CJK as
-      ;; boxes (ADR 0003); the CJK request that follows owns the slot.
-      (warn (concat "cnfonts-xemacs: GTK has no per-charset fonts; not "
-                    "setting %s's Latin font")
-            face))
      (t
       (set-face-font face font)))))
 

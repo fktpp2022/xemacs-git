@@ -44,6 +44,7 @@ build_debug/
 build_clean/
 build_p3/
 build_release/
+build-gtk/
 .scratch/
 
 # CTest output and shared agent-skill symlinks (local dev pointers)
