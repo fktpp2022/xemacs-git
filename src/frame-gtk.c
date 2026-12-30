@@ -52,6 +52,7 @@ along with XEmacs.  If not, see <http://www.gnu.org/licenses/>. */
 
 #define TRANSIENT_DATA_IDENTIFIER "xemacs::transient_for"
 #define UNMAPPED_DATA_IDENTIFIER "xemacs::initially_unmapped"
+#define INITIAL_POSITION_IDENTIFIER "xemacs::initial_position"
 
 #define STUPID_X_SPECIFIC_GTK_STUFF
 
@@ -394,12 +395,117 @@ gtk_set_icon_name_from_ibyte (struct frame *f, Ibyte *name)
 			    gtk_widget_get_window (FRAME_GTK_SHELL_WIDGET (f)));
 }
 
-/* Set the initial frame size as specified.  This function is used
-   when the frame's widgets have not yet been realized.
-*/
+/* A frame position requested before the first map (from `-geometry' or
+   the frame plist's left/top) is parked on the shell widget until the
+   window manager has placed the frame, then applied -- see
+   apply_pending_initial_position. */
+
+struct gtk_initial_position
+{
+  int x, y;
+  /* A coordinate that was not given is taken from wherever the window
+     manager places the frame. */
+  gboolean x_specified_p, y_specified_p;
+  int tries;
+};
+
+/* Park a requested initial position on F's shell widget.  A
+   coordinate whose *_SPECIFIED_P is false is resolved when the
+   position is applied; a negative coordinate is a distance from the
+   right/bottom screen edge, as in the X11 backend, and needs the
+   frame's real size, so that is resolved then too. */
 static void
-gtk_set_initial_frame_size (struct frame *f, int x, int y,
-			    unsigned int w, unsigned int h)
+gtk_park_initial_position (struct frame *f, int x, int y,
+			   gboolean x_specified_p, gboolean y_specified_p)
+{
+  GtkWidget *shell = FRAME_GTK_SHELL_WIDGET (f);
+  struct gtk_initial_position *pos;
+
+  if (!GTK_IS_WINDOW (shell) || (!x_specified_p && !y_specified_p))
+    return;
+
+  pos = g_new (struct gtk_initial_position, 1);
+  pos->x = x;
+  pos->y = y;
+  pos->x_specified_p = x_specified_p;
+  pos->y_specified_p = y_specified_p;
+  pos->tries = 0;
+  g_object_set_data_full (G_OBJECT (shell), INITIAL_POSITION_IDENTIFIER,
+			  pos, (GDestroyNotify) g_free);
+}
+
+/* Apply the parked initial position, if any.  A move issued before
+   the window is mapped, or in the configure the window manager does at
+   map, is lost: the manager places the window asynchronously once it
+   is on screen (WSLg's weston does this, sometimes off-screen) and
+   only honors moves after that placement -- which the client sees as
+   a ConfigureNotify.  Hence applying here, from the configure-event
+   handler, the same thing a late (set-frame-position) from Lisp was
+   already observed to do. */
+static void
+apply_pending_initial_position (GtkWidget *shell)
+{
+  struct gtk_initial_position *pos
+    = g_object_get_data (G_OBJECT (shell), INITIAL_POSITION_IDENTIFIER);
+  GdkWindow *win = gtk_widget_get_window (shell);
+  gint x, y, w, h;
+
+  if (!pos || !win)
+    return;
+
+  gtk_window_get_position (GTK_WINDOW (shell), &x, &y);
+  /* The X window's size, including any client-side decoration, like
+     the frame the X11 backend measures against its screen edge. */
+  w = gdk_window_get_width (win);
+  h = gdk_window_get_height (win);
+
+  /* A negative requested coordinate is a distance from the right or
+     bottom screen edge (the X11 backend's convention); resolve it now
+     that the frame's real size is known.  A coordinate not requested
+     keeps wherever the window manager put the frame. */
+  if (pos->x_specified_p)
+    {
+      x = pos->x;
+      if (x < 0)
+	x += gdk_screen_width () - w;
+    }
+  if (pos->y_specified_p)
+    {
+      y = pos->y;
+      if (y < 0)
+	y += gdk_screen_height () - h;
+    }
+
+  gtk_window_move (GTK_WINDOW (shell), x, y);
+}
+
+static gboolean
+pending_initial_position_configure_cb (GtkWidget *shell,
+				       GdkEventConfigure *UNUSED (event),
+				       gpointer UNUSED (user_data))
+{
+  struct gtk_initial_position *pos
+    = g_object_get_data (G_OBJECT (shell), INITIAL_POSITION_IDENTIFIER);
+
+  if (pos)
+    {
+      apply_pending_initial_position (shell);
+      /* The first ConfigureNotify may be an intermediate placement;
+	 re-assert once on the next one, then let the position go. */
+      if (++pos->tries >= 2)
+	g_object_set_data (G_OBJECT (shell), INITIAL_POSITION_IDENTIFIER,
+			   NULL);
+    }
+  return FALSE;		/* let GTK's own configure handling run */
+}
+
+/* Set the initial frame size as specified.  This function is used
+   before the frame is first shown (the shell widget is realized but
+   not yet mapped).  Any position was parked separately by the caller
+   (gtk_park_initial_position); when none was parked the window
+   manager places the frame. */
+static void
+gtk_set_initial_frame_size (struct frame *f, unsigned int w, unsigned int h)
 {
   GtkWidget *shell = FRAME_GTK_SHELL_WIDGET (f);
   GdkGeometry geometry;
@@ -423,7 +529,7 @@ gtk_set_initial_frame_size (struct frame *f, int x, int y,
 static void
 gtk_set_frame_properties (struct frame *f, Lisp_Object plist)
 {
-  gint x, y;
+  gint x = -1, y = -1;
   gint width = 0, height = 0;
   gboolean width_specified_p = FALSE;
   gboolean height_specified_p = FALSE;
@@ -497,23 +603,29 @@ gtk_set_frame_properties (struct frame *f, Lisp_Object plist)
       height = 24;
 
     /* Kludge kludge kludge kludge. */
-    if (position_specified_p &&
-	(!x_position_specified_p || !y_position_specified_p))
-      {
-	gint dummy;
-	GtkWidget *shell = FRAME_GTK_SHELL_WIDGET (f);
-	gdk_window_get_origin (gtk_widget_get_window (shell),
-                               (x_position_specified_p ? &dummy : &x),
-                               (y_position_specified_p ? &dummy : &y));
-      }
-
     if (!f->init_finished)
       {
+	if (position_specified_p)
+	  gtk_park_initial_position (f, x, y,
+				     x_position_specified_p,
+				     y_position_specified_p);
 	if (size_specified_p || position_specified_p)
-	  gtk_set_initial_frame_size (f, x, y, width, height);
+	  gtk_set_initial_frame_size (f, width, height);
       }
     else
       {
+	/* Fill a missing coordinate in from the frame's current
+	   position. */
+	if (position_specified_p &&
+	    (!x_position_specified_p || !y_position_specified_p))
+	  {
+	    gint dummy;
+	    GtkWidget *shell = FRAME_GTK_SHELL_WIDGET (f);
+	    gdk_window_get_origin (gtk_widget_get_window (shell),
+				   (x_position_specified_p ? &dummy : &x),
+				   (y_position_specified_p ? &dummy : &y));
+	  }
+
 	if (size_specified_p)
 	  {
 	    Lisp_Object frame = wrap_frame (f);
@@ -557,40 +669,26 @@ get_number (const char **geometry)
   return value * mult;
 }
 
-/*
- */
-
-/**
- * gnome_parse_geometry
- * @geometry: geometry string to be parsed
- * @xpos: X position geometry component
- * @ypos: Y position geometry component
- * @width: pixel width geometry component
- * @height: pixel height geometry component
- *
- * Description:
- * Parses the geometry string passed in @geometry, and fills
- * @xpos, @ypos, @width, and @height with
- * the corresponding values upon completion of the parse.
- * If the parse fails, it should be assumed that @xpos, @ypos, @width,
- * and @height contain undefined values.
- *
- * Returns:
- * %TRUE if the geometry was successfully parsed, %FALSE otherwise.
- **/
-
-static gboolean
-gnome_parse_geometry (const gchar *geometry, gint *xpos, 
-		      gint *ypos, gint *width, gint *height)
+/* Components of a geometry string "WxH+X+Y", as accepted by the
+   `-geometry' command line option.  A negative position is the
+   distance of the frame's right/bottom edge from the right/bottom
+   screen edge, as in the X11 backend. */
+struct gtk_geometry
 {
-  int subtract;
+  gint x, y, width, height;
+  gboolean x_specified_p, y_specified_p;
+  gboolean width_specified_p, height_specified_p;
+};
 
-  g_return_val_if_fail (xpos != NULL, FALSE);
-  g_return_val_if_fail (ypos != NULL, FALSE);
-  g_return_val_if_fail (width != NULL, FALSE);
-  g_return_val_if_fail (height != NULL, FALSE);
-	
-  *xpos = *ypos = *width = *height = -1;
+/* Parse GEOMETRY into OUT.  OUT's *_SPECIFIED_P fields say which
+   components the string carried.  Returns TRUE on a successful
+   parse; OUT is then zeroed except for the parsed components. */
+static gboolean
+gtk_parse_geometry (const gchar *geometry, struct gtk_geometry *out)
+{
+  gint sign;
+
+  memset (out, 0, sizeof *out);
 
   if (!geometry)
     return FALSE;
@@ -600,56 +698,85 @@ gnome_parse_geometry (const gchar *geometry, gint *xpos,
   if (!*geometry)
     return FALSE;
   if (isdigit (*geometry))
-    *width = get_number (&geometry);
+    {
+      out->width = get_number (&geometry);
+      out->width_specified_p = TRUE;
+    }
   if (!*geometry)
     return TRUE;
-  if (*geometry == 'x' || *geometry == 'X'){
-    geometry++;
-    *height = get_number (&geometry);
-  }
-  if (!*geometry)
-    return 1;
-  if (*geometry == '+'){
-    subtract = 0;
-    geometry++;
-  } else if (*geometry == '-'){
-    subtract = gdk_screen_width ();
-    geometry++;
-  } else
-    return FALSE;
-  *xpos = get_number (&geometry);
-  if (subtract)
-    *xpos = subtract - *xpos;
+  if (*geometry == 'x' || *geometry == 'X')
+    {
+      geometry++;
+      out->height = get_number (&geometry);
+      out->height_specified_p = TRUE;
+    }
   if (!*geometry)
     return TRUE;
-  if (*geometry == '+'){
-    subtract = 0;
-    geometry++;
-  } else if (*geometry == '-'){
-    subtract = gdk_screen_height ();
-    geometry++;
-  } else
+  if (*geometry == '+')
+    sign = 1;
+  else if (*geometry == '-')
+    sign = -1;
+  else
     return FALSE;
-  *ypos = get_number (&geometry);
-  if (subtract)
-    *ypos = subtract - *ypos;
+  geometry++;
+  out->x = sign * get_number (&geometry);
+  out->x_specified_p = TRUE;
+  if (!*geometry)
+    return TRUE;
+  if (*geometry == '+')
+    sign = 1;
+  else if (*geometry == '-')
+    sign = -1;
+  else
+    return FALSE;
+  geometry++;
+  out->y = sign * get_number (&geometry);
+  out->y_specified_p = TRUE;
   return TRUE;
+}
+
+/* Whether F is the first GTK frame on its device.  The `-geometry'
+   command line option gives the position only of that frame, exactly
+   as the X11 backend applies `Emacs.geometry' only to the first frame
+   (later frames take their position from the frame plist's left/top,
+   or from the window manager). */
+static int
+first_gtk_frame_p (struct frame *f)
+{
+  Lisp_Object rest = DEVICE_FRAME_LIST (XDEVICE (f->device));
+
+  while (!NILP (rest) &&
+	 (f == XFRAME (XCAR (rest)) ||
+	  !FRAME_GTK_P (XFRAME (XCAR (rest)))))
+    rest = XCDR (rest);
+  return NILP (rest);
 }
 
 static void
 gtk_initialize_frame_size (struct frame *f)
 {
-  gint x = 10, y = 10, w = 80, h = 24;
+  struct gtk_geometry geom;
+  gint x = -1, y = -1, w = 80, h = 24;
+  gboolean x_specified_p = FALSE, y_specified_p = FALSE;
 
-  if (STRINGP (Vgtk_initial_geometry))
+  if (STRINGP (Vgtk_initial_geometry)
+      && gtk_parse_geometry (LISP_STRING_TO_EXTERNAL (Vgtk_initial_geometry,
+                                                       Qutf_8),
+			     &geom))
     {
-      if (!gnome_parse_geometry (LISP_STRING_TO_EXTERNAL (Vgtk_initial_geometry,
-                                                          Qutf_8),
-                                 &x,&y,&w,&h))
+      if (geom.width_specified_p)
+	w = geom.width;
+      if (geom.height_specified_p)
+	h = geom.height;
+
+      /* The size applies to every frame; the position only to the
+	 first one. */
+      if (first_gtk_frame_p (f))
 	{
-	  x = y = 10;
-	  w = 80;
-	  h = 24;
+	  x = geom.x;
+	  y = geom.y;
+	  x_specified_p = geom.x_specified_p;
+	  y_specified_p = geom.y_specified_p;
 	}
     }
 
@@ -668,7 +795,8 @@ gtk_initialize_frame_size (struct frame *f)
       }
   }
 
-  gtk_set_initial_frame_size (f, x, y, w, h);
+  gtk_park_initial_position (f, x, y, x_specified_p, y_specified_p);
+  gtk_set_initial_frame_size (f, w, h);
 }
 
 static gboolean
@@ -1024,6 +1152,13 @@ gtk_create_widgets (struct frame *f, Lisp_Object lisp_window_id, Lisp_Object par
   FRAME_GTK_LISP_WIDGETS(f)[2] = build_gtk_object (G_OBJECT (text));
 
   gtk_widget_realize (shell);
+
+  /* A requested initial position can only win against the window
+     manager's own placement once the frame's ConfigureNotifys start
+     arriving (see apply_pending_initial_position); for frames that
+     never got a position parked it is a no-op. */
+  g_signal_connect (G_OBJECT (shell), "configure-event",
+		   G_CALLBACK (pending_initial_position_configure_cb), NULL);
 }
 
 /* create the windows for the specified frame and display them.
