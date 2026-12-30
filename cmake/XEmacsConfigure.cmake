@@ -375,6 +375,21 @@ if(XEMACS_WITH_X11)
   endif()
 endif()
 
+# Check results from an earlier X11 configure of this build dir are cached
+# and survive into a configure with X11 off (GTK forces it off above), where
+# nothing recomputes them: HAVE_XIM then lands in config.h and compiles
+# XIM_SetSpotLocation into redisplay-gtk.c, which has no X11 prototype in
+# scope.  Clear the cached X11-only answers so that any configure with X11
+# off produces the config.h a fresh one would.
+if(NOT HAVE_X_WINDOWS)
+  foreach(_x11_cached_check
+      HAVE_XCONVERTCASE HAVE_XTREGISTERDRAWABLE
+      HAVE_XREGISTERIMINSTANTIATECALLBACK HAVE_X11_XFUNCPROTO_H
+      HAVE_X11_XLOCALE_H HAVE_XIM)
+    unset(${_x11_cached_check} CACHE)
+  endforeach()
+endif()
+
 # --- XIM ---
 if(XEMACS_WITH_XIM AND HAVE_X_WINDOWS)
   set(CMAKE_REQUIRED_LIBRARIES ${X11_LIBRARIES})
