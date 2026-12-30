@@ -1060,6 +1060,7 @@ static int
 set_frame_menubar (struct frame *f, int first_time_p)
 {
   Lisp_Object menubar;
+  struct gcpro gcpro1;
   int menubar_visible;
   /* As for the toolbar, the minibuffer does not have its own menubar. */
   struct window *w = XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f));
@@ -1091,6 +1092,8 @@ set_frame_menubar (struct frame *f, int first_time_p)
     {
       menubar_visible = !NILP (w->menubar_visible_p);
     }
+
+  GCPRO1 (menubar);
 
   if (!FRAME_GTK_MENUBAR_WIDGET (f))
     {
@@ -1125,6 +1128,8 @@ set_frame_menubar (struct frame *f, int first_time_p)
 
   FRAME_GTK_MENUBAR_DATA (f) =
     Fcons (XWINDOW (FRAME_LAST_NONMINIBUF_WINDOW (f))->buffer, menubar);
+
+  UNGCPRO;
 
   return (menubar_visible);
 }
