@@ -96,6 +96,39 @@ foreach(gui_gate cnfonts-xemacs-gui cnfonts-command-matrix-gui font-layer-gui
     SKIP_REGULAR_EXPRESSION "SKIP:")
 endforeach()
 
+# The menubar first-open gate drives a live GTK frame with XTest: the first
+# click / hover / key on a menubar item must open a populated menu, not the
+# 240x25 placeholder box (GTK's class handler maps the submenu before XEmacs
+# fills it).  The probe is a tiny X client linked against libXtst; without
+# Xtst, without a display, or on a non-GTK build the driver reports SKIP.
+set(MENUBAR_GATE_PROBE "")
+if(HAVE_GTK)
+  find_package(X11 QUIET COMPONENTS Xtst)
+  if(X11_FOUND AND X11_Xtst_FOUND)
+    add_executable(menubar-gtk-probe
+      "${CMAKE_CURRENT_SOURCE_DIR}/menubar-gtk-probe.c")
+    target_include_directories(menubar-gtk-probe PRIVATE ${X11_INCLUDE_DIR})
+    target_link_libraries(menubar-gtk-probe PRIVATE
+      ${X11_LIBRARIES} ${X11_Xtst_LIB})
+    set(MENUBAR_GATE_PROBE "$<TARGET_FILE:menubar-gtk-probe>")
+  endif()
+endif()
+add_test(
+  NAME gui-menubar-first-open
+  COMMAND ${CMAKE_COMMAND}
+    "-DXEMACS=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${PROGNAME}"
+    "-DPROBE=${MENUBAR_GATE_PROBE}"
+    "-DHAVE_GTK=${HAVE_GTK}"
+    "-DSETUP=${CMAKE_CURRENT_SOURCE_DIR}/menubar-first-open-setup.el"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/menubar-first-open-gate.cmake"
+)
+set_tests_properties(gui-menubar-first-open PROPERTIES
+  TIMEOUT 300
+  LABELS "gui"
+  FIXTURES_REQUIRED xemacs_build
+  FAIL_REGULAR_EXPRESSION "FAIL:"
+  SKIP_REGULAR_EXPRESSION "SKIP:")
+
 # The reported configuration options must match what was actually compiled.
 # Decision from the option-surface audit (#246): not extended —
 # system-configuration-options only ever reports menubars/scrollbars/widgets
