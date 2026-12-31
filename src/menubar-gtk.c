@@ -118,9 +118,10 @@ static void __activate_menu(GtkMenuItem *, gpointer);
    hidden, the real items appended after the map) until the menu was
    opened again.  Fill the submenu in from a user handler that runs
    before GTK's class handler: the menubar's button-press-event (a
-   RUN_LAST signal), the key-press-event of an open top-level submenu
-   (arrow-key menubar navigation) and the window's key-press-event
-   (F10).
+   RUN_LAST signal), the menubar's enter-notify-event (hover-switch to
+   a neighbouring item while a menu is open), the key-press-event of an
+   open top-level submenu (arrow-key menubar navigation) and the
+   window's key-press-event (F10).
 
    Skips items that have no submenu, are insensitive (GTK will not
    open them, so a mark set here would never be consumed), and items
@@ -174,23 +175,81 @@ populate_menubar_item_at (GtkWidget *menubar, gdouble x, gdouble y)
   g_list_free (children);
 }
 
-/* The event handed to the menubar's button-press-event handler carries
-   coordinates relative to the menu item's own window, where the press
-   actually landed -- not relative to the menubar.  Translate them via
-   the window origins before hit-testing the menubar children. */
+/* An event the menubar's pointer handlers receive carries coordinates
+   relative to the window it landed on -- the menu item's own window,
+   not the menubar.  Translate them via the window origins before
+   hit-testing the menubar children. */
 static void
-populate_menubar_item_for_event (GtkWidget *menubar, GdkEventButton *event)
+populate_menubar_item_for_window (GtkWidget *menubar, GdkWindow *win,
+                                  gdouble x, gdouble y)
 {
   GdkWindow *mw = gtk_widget_get_window (menubar);
 
-  if (event->window && mw)
+  if (win && mw)
     {
       int ex = 0, ey = 0, mx = 0, my = 0;
-      gdk_window_get_origin (event->window, &ex, &ey);
+      gdk_window_get_origin (win, &ex, &ey);
       gdk_window_get_origin (mw, &mx, &my);
-      populate_menubar_item_at (menubar, event->x + (ex - mx),
-                                event->y + (ey - my));
+      populate_menubar_item_at (menubar, x + (ex - mx), y + (ey - my));
     }
+}
+
+static void
+populate_menubar_item_for_event (GtkWidget *menubar, GdkEventButton *event)
+{
+  populate_menubar_item_for_window (menubar, event->window, event->x,
+                                    event->y);
+}
+
+/* TRUE while some menubar item has a visible submenu -- a menu is
+   open, so a hover on another item is a popup switch and GTK will
+   map that item's submenu.  With no menu open GTK ignores the pointer
+   over the menubar, and populating here would only set a mark no
+   opening consumes. */
+static gboolean
+menubar_has_visible_submenu (GtkWidget *menubar)
+{
+  GList *children = gtk_container_get_children (GTK_CONTAINER (menubar));
+  GList *l;
+  gboolean visible = FALSE;
+
+  for (l = children; l; l = l->next)
+    {
+      GtkWidget *submenu;
+
+      if (!GTK_IS_MENU_ITEM (l->data))
+        continue;
+      submenu = gtk_menu_item_get_submenu (GTK_MENU_ITEM (l->data));
+      if (submenu && gtk_widget_get_visible (submenu))
+        {
+          visible = TRUE;
+          break;
+        }
+    }
+
+  g_list_free (children);
+  return visible;
+}
+
+/* With a menu open, moving the pointer onto a neighbouring menubar
+   item switches the popup.  GTK gets there through the open menu's
+   enter-notify class handler, which forwards the crossing event to the
+   menubar (gtk_menu_shell_enter_notify):  the menubar's class handler
+   then selects the hovered item and maps its submenu before the
+   item's "activate" signal fires.  enter-notify-event is RUN_LAST, so
+   this handler runs first and fills the submenu in; without it the
+   hover popped up the 240x25 placeholder (reproduced 2026-12-31:
+   click File -> populated, hover Edit -> empty, hover Edit again ->
+   populated).  MOTION_NOTIFY never reaches the menubar (the grab
+   widget swallows it), so only crossing events matter here. */
+static gboolean
+menubar_enter_notify_hook (GtkWidget *menubar, GdkEventCrossing *event,
+                           gpointer UNUSED (user_data))
+{
+  if (event && event->window && menubar_has_visible_submenu (menubar))
+    populate_menubar_item_for_window (menubar, event->window, event->x,
+                                      event->y);
+  return FALSE;
 }
 
 /* While a top-level submenu is open, GTK's keynav maps the next
@@ -1234,6 +1293,8 @@ create_menubar_widget (struct frame *f)
 #ifdef HAVE_GTK3
   assert (g_signal_connect (G_OBJECT (menubar), "deactivate",
                             G_CALLBACK (menubar_deactivate_hook), NULL));
+  assert (g_signal_connect (G_OBJECT (menubar), "enter-notify-event",
+                            G_CALLBACK (menubar_enter_notify_hook), NULL));
   assert (g_signal_connect (G_OBJECT (FRAME_GTK_SHELL_WIDGET (f)),
                             "key-press-event",
                             G_CALLBACK (menubar_window_key_hook), menubar));
