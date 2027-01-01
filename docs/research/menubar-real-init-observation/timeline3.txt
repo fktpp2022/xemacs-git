@@ -1,0 +1,10 @@
+1798786968.074 init-start
+1798786968.081 elpa-required
+1798786968.081 archives-set
+1798786968.094 cnfonts-xemacs-required
+1798787127.262 cnfonts-config-start
+1798787127.271 cnfonts-enable-done
+1798787127.321 cnfonts-set-font-done
+1798787127.380 forced-gc 0.059
+1798787127.381 init-file-end
+1798787127.836 after-init-hook
