@@ -17,6 +17,7 @@ jobs:
             texinfo \
             libicu-dev libcurl4-openssl-dev \
             libx11-dev libxt-dev libxmu-dev libxpm-dev libxft-dev \
+            xbitmaps \
             libfontconfig1-dev libfreetype-dev \
             libpng-dev libjpeg-dev libtiff-dev libgif-dev \
             libncurses-dev
@@ -47,6 +48,7 @@ jobs:
             texinfo \
             libicu-dev libcurl4-openssl-dev \
             libx11-dev libxt-dev libxmu-dev libxpm-dev libxft-dev \
+            xbitmaps \
             libfontconfig1-dev libfreetype-dev \
             libpng-dev libjpeg-dev libtiff-dev libgif-dev \
             libncurses-dev
